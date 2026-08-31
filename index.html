@@ -23,10 +23,10 @@
         extend: {
           colors: {
             brand: {
-              dark: '#090d16',
-              card: '#131d31',
-              cardHover: '#1c2944',
-              border: '#223252',
+              dark: '#080c16',
+              card: '#0f172a',
+              cardHover: '#1e293b',
+              border: '#1e293b',
               blue: '#38bdf8',
               pos: '#ef4444',
               neg: '#3b82f6',
@@ -44,22 +44,21 @@
     }
     body {
       margin: 0;
-      background-color: #090d16;
+      background-color: #080c16;
       color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       height: 100vh;
       overflow: hidden;
     }
-    /* カスタムスクロールバー */
     ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
+      width: 5px;
+      height: 5px;
     }
     ::-webkit-scrollbar-track {
-      background: #090d16;
+      background: #080c16;
     }
     ::-webkit-scrollbar-thumb {
-      background: #223252;
+      background: #1e293b;
       border-radius: 3px;
     }
     ::-webkit-scrollbar-thumb:hover {
@@ -75,7 +74,7 @@
     const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
     /* ==========================================================================
-       1. 物理エンジン・計算関数群
+       1. 物理計算エンジン & Marching Squares 等高線アルゴリズム
        ========================================================================== */
     const COULOMB_K = 25000;
     const SOFTENING = 14;
@@ -127,6 +126,101 @@
       };
     }
 
+    // 滑らかな等電位線描画 (Marching Squares アルゴリズム)
+    function drawSmoothContours(ctx, charges, width, height, isMonochrome = false, customLevels = null) {
+      if (charges.length === 0) return;
+
+      const levels = customLevels || [
+        -200, -150, -110, -75, -50, -30, -15, 0, 15, 30, 50, 75, 110, 150, 200
+      ];
+
+      const gridSize = 42; // 格子分割数
+      const cellW = width / gridSize;
+      const cellH = height / gridSize;
+      const scale = Math.min(width, height) / 420;
+
+      // 1. 各グリッド点の電位 V を事前計算
+      const grid = new Float32Array((gridSize + 1) * (gridSize + 1));
+      for (let gy = 0; gy <= gridSize; gy++) {
+        const wy = (gy * cellH - height / 2) / scale;
+        for (let gx = 0; gx <= gridSize; gx++) {
+          const wx = (gx * cellW - width / 2) / scale;
+          grid[gy * (gridSize + 1) + gx] = calculatePotential(wx, wy, charges);
+        }
+      }
+
+      // 2. 各等電位レベルごとに線分を描画
+      levels.forEach(vTarget => {
+        ctx.beginPath();
+        ctx.lineWidth = (vTarget === 0) ? 2.0 : 1.2;
+
+        if (isMonochrome) {
+          // クイズ選択肢用: 色のネタバレをなくした純粋な単色等高線（白〜水色）
+          ctx.strokeStyle = (vTarget === 0) ? 'rgba(255, 255, 255, 0.95)' : 'rgba(147, 197, 253, 0.75)';
+        } else {
+          // 通常表示用: 正（赤〜黄）、負（青〜紫）、ゼロ（白）
+          if (vTarget > 0) {
+            const intensity = Math.min(1, vTarget / 180);
+            ctx.strokeStyle = `rgba(248, 113, 113, ${0.4 + intensity * 0.55})`;
+          } else if (vTarget < 0) {
+            const intensity = Math.min(1, -vTarget / 180);
+            ctx.strokeStyle = `rgba(96, 165, 250, ${0.4 + intensity * 0.55})`;
+          } else {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+          }
+        }
+
+        for (let gy = 0; gy < gridSize; gy++) {
+          for (let gx = 0; gx < gridSize; gx++) {
+            const vBL = grid[(gy + 1) * (gridSize + 1) + gx];
+            const vBR = grid[(gy + 1) * (gridSize + 1) + (gx + 1)];
+            const vTR = grid[gy * (gridSize + 1) + (gx + 1)];
+            const vTL = grid[gy * (gridSize + 1) + gx];
+
+            let cellCase = 0;
+            if (vTL > vTarget) cellCase |= 8;
+            if (vTR > vTarget) cellCase |= 4;
+            if (vBR > vTarget) cellCase |= 2;
+            if (vBL > vTarget) cellCase |= 1;
+
+            if (cellCase === 0 || cellCase === 15) continue;
+
+            const x0 = gx * cellW;
+            const y0 = gy * cellH;
+            const x1 = (gx + 1) * cellW;
+            const y1 = (gy + 1) * cellH;
+
+            const interp = (vA, vB) => {
+              if (Math.abs(vB - vA) < 1e-5) return 0.5;
+              return Math.max(0, Math.min(1, (vTarget - vA) / (vB - vA)));
+            };
+
+            const top = { x: x0 + interp(vTL, vTR) * cellW, y: y0 };
+            const right = { x: x1, y: y0 + interp(vTR, vBR) * cellH };
+            const bottom = { x: x0 + interp(vBL, vBR) * cellW, y: y1 };
+            const left = { x: x0, y: y0 + interp(vTL, vBL) * cellH };
+
+            const line = (p1, p2) => {
+              ctx.moveTo(p1.x, p1.y);
+              ctx.lineTo(p2.x, p2.y);
+            };
+
+            switch (cellCase) {
+              case 1:  case 14: line(left, bottom); break;
+              case 2:  case 13: line(bottom, right); break;
+              case 3:  case 12: line(left, right); break;
+              case 4:  case 11: line(top, right); break;
+              case 5:  line(left, top); line(bottom, right); break;
+              case 6:  case 9:  line(top, bottom); break;
+              case 7:  case 8:  line(left, top); break;
+              case 10: line(top, right); line(left, bottom); break;
+            }
+          }
+        }
+        ctx.stroke();
+      });
+    }
+
     /* ==========================================================================
        2. クイズデータ定義 (高校物理対応・完全な物理的推論問題)
        ========================================================================== */
@@ -134,8 +228,8 @@
       {
         id: 1,
         badge: "第 1 問: 電気双極子の等電位線",
-        question: "左図のように、左右に等しい大きさの正電荷 (+1q) と負電荷 (-1q) が置かれています。この空間に形成される「等電位線」のパターンとして最も適切なものを次から選んでください。",
-        subtext: "※ 選択肢の電荷位置は黒丸（⚫）で示しています。等電位線の分布形状から推論してください。",
+        question: "左図のように、左右に等しい大きさの正電荷 (+1q) と負電荷 (-1q) が置かれています。この空間に形成される「等電位線」の幾何学パターンとして最も適切なものを次から選んでください。",
+        subtext: "※ 選択肢の電荷位置は中立な丸（⚫）で示しています。等電位線の分布形状から推論してください。",
         charges: [{ x: -75, y: 0, q: 1 }, { x: 75, y: 0, q: -1 }],
         type: 'pattern',
         options: [
@@ -161,7 +255,7 @@
           }
         ],
         correctIdx: 0,
-        explanation: "正電荷（+1q）の周囲は電位が高く（山）、負電荷（-1q）の周囲は電位が低く（谷）なります。両電荷のちょうど真ん中（垂直二等分線上）では電位の和が V = 0 となる直線的な等電位線が通り、各電荷の近傍では引き合うように卵型の閉曲線が並びます。",
+        explanation: "正電荷（+1q）の周囲は電位が高く、負電荷（-1q）の周囲は電位が低くなります。両電荷の垂直二等分線上では電位の和が V = 0 となる直線的な等電位線が通り、各電荷の近傍では引き合うように卵型の閉曲線が並びます。",
         formula: "V = k \\left( \\frac{+q}{r_1} + \\frac{-q}{r_2} \\right) = 0 \\quad (r_1 = r_2 \\text{ の垂直二等分線上})"
       },
       {
@@ -217,7 +311,7 @@
     ];
 
     /* ==========================================================================
-       3. 2D Canvas コンポーネント (等電位線・力線・電荷・ドラッグ移動)
+       3. 2D Canvas コンポーネント
        ========================================================================== */
     function TwoDCanvas({ charges, setCharges, testCharges, setTestCharges, options, isQuizMode, isAnswered }) {
       const canvasRef = useRef(null);
@@ -225,7 +319,6 @@
       const dragIdxRef = useRef(null);
       const dragOffsetRef = useRef({ x: 0, y: 0 });
 
-      // 描画ルーチン
       const render = useCallback(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -254,58 +347,12 @@
 
         const showFieldAndPotential = !isQuizMode || isAnswered;
 
-        // 1. 等電位線 (カラーバンド)
+        // 1. 滑らかな等電位線描画 (Marching Squares)
         if (showFieldAndPotential && options.contour && charges.length > 0) {
-          const imgData = ctx.createImageData(w, h);
-          const data = imgData.data;
-          const scale = Math.min(w, h) / 420;
-          const sampleStep = 2;
-
-          for (let py = 0; py < h; py += sampleStep) {
-            const wy = (py - h / 2) / scale;
-            for (let px = 0; px < w; px += sampleStep) {
-              const wx = (px - w / 2) / scale;
-              const V = calculatePotential(wx, wy, charges);
-
-              const levelSpacing = 32;
-              const mod = Math.abs(V) % levelSpacing;
-              const isContour = mod < 2.4;
-
-              const normV = Math.tanh(V / 300);
-              let r = 10, g = 18, b = 35;
-
-              if (normV > 0) {
-                r = Math.floor(25 + 230 * normV);
-                g = Math.floor(30 + 70 * normV);
-                b = Math.floor(40 + 30 * (1 - normV));
-              } else {
-                const absV = -normV;
-                r = Math.floor(25 + 30 * (1 - absV));
-                g = Math.floor(35 + 130 * absV);
-                b = Math.floor(60 + 215 * absV);
-              }
-
-              if (isContour) {
-                r = Math.min(255, r + 110);
-                g = Math.min(255, g + 110);
-                b = Math.min(255, b + 110);
-              }
-
-              for (let dy = 0; dy < sampleStep && py + dy < h; dy++) {
-                for (let dx = 0; dx < sampleStep && px + dx < w; dx++) {
-                  const idx = ((py + dy) * w + (px + dx)) * 4;
-                  data[idx] = r;
-                  data[idx + 1] = g;
-                  data[idx + 2] = b;
-                  data[idx + 3] = 180;
-                }
-              }
-            }
-          }
-          ctx.putImageData(imgData, 0, 0);
+          drawSmoothContours(ctx, charges, w, h, false);
         }
 
-        // 2. 電気力線
+        // 2. 電気力線描画
         if (showFieldAndPotential && options.field && charges.length > 0) {
           ctx.lineWidth = 1.8;
           charges.forEach(charge => {
@@ -374,7 +421,7 @@
           });
         }
 
-        // 4. 点電荷の描画 (問題提示・通常操作ともに常に明瞭表示)
+        // 4. 点電荷の描画
         charges.forEach(c => {
           const sPos = worldToScreen(c.x, c.y, w, h);
           const isPos = c.q > 0;
@@ -414,7 +461,6 @@
         ctx.fillText('y = 0 断面線', 45, p1.y - 4);
       }, [charges, testCharges, options, isQuizMode, isAnswered]);
 
-      // リサイズハンドラ
       useEffect(() => {
         const handleResize = () => {
           const canvas = canvasRef.current;
@@ -433,7 +479,6 @@
         render();
       }, [render]);
 
-      // マウスドラッグ操作
       const handleMouseDown = (e) => {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -457,7 +502,6 @@
             y: charges[hitIdx].y - wPos.y
           };
         } else if (!isQuizMode) {
-          // テスト電荷投入
           setTestCharges(prev => [...prev, { x: wPos.x, y: wPos.y, vx: 0, vy: 0, q: 1, trail: [], life: 0 }]);
         }
       };
@@ -494,7 +538,7 @@
             onMouseUp={handleMouseUp}
             className="w-full h-full cursor-crosshair block"
           />
-          <div className="absolute top-2 left-2 px-2.5 py-1 bg-slate-900/80 border border-slate-700/60 rounded text-xs text-slate-300 pointer-events-none backdrop-blur-sm">
+          <div className="absolute top-2 left-2 px-2.5 py-1 bg-slate-900/85 border border-slate-700/60 rounded text-[11px] text-slate-300 pointer-events-none backdrop-blur-sm">
             {isQuizMode
               ? (isAnswered ? '💡 正解の等電位線・力線・断面グラフを表示中' : '🎯 問題の電荷配置です。右の選択肢からパターンを選んでください。')
               : '🖱️ 電荷ドラッグ移動 / クリックでテスト電荷 (+q) 投入'}
@@ -526,7 +570,6 @@
         const zeroY = h / 2;
         const midX = w / 2;
 
-        // グリッド & 軸
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -534,7 +577,6 @@
         ctx.moveTo(midX, 0); ctx.lineTo(midX, h);
         ctx.stroke();
 
-        // 電荷マーカー
         charges.forEach(c => {
           const px = midX + (c.x / 200) * midX;
           ctx.fillStyle = c.q > 0 ? '#ef4444' : '#3b82f6';
@@ -546,17 +588,15 @@
           ctx.stroke();
         });
 
-        // クイズ出題中は波形をマスク
         if (isQuizMode && !isAnswered) {
           ctx.fillStyle = '#64748b';
           ctx.font = 'bold 11px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('❓ 回答後に y=0 軸上の電位グラフ V(x) が表示されます', midX, zeroY - 18);
+          ctx.fillText('❓ 回答後に y=0 軸上の電位グラフ V(x) が表示されます', midX, zeroY - 16);
           return;
         }
 
-        // グラフ曲線プロット
         ctx.beginPath();
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 2.5;
@@ -571,8 +611,8 @@
       }, [charges, isQuizMode, isAnswered]);
 
       return (
-        <div className="h-32 bg-slate-950 border border-brand-border rounded-lg flex flex-col overflow-hidden shrink-0">
-          <div className="bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-slate-400 flex justify-between border-b border-brand-border">
+        <div className="h-28 bg-slate-950 border border-brand-border rounded-lg flex flex-col overflow-hidden shrink-0">
+          <div className="bg-slate-900/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400 flex justify-between border-b border-brand-border">
             <span>📈 y=0 軸上の断面電位グラフ V(x)</span>
             <span className="text-slate-500">横軸: 位置 x / 縦軸: 電位 V</span>
           </div>
@@ -618,18 +658,15 @@
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
 
-        // 照明
         scene.add(new THREE.AmbientLight(0xffffff, 0.75));
         const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
         dirLight.position.set(120, -120, 220);
         scene.add(dirLight);
 
-        // グリッド
         const grid = new THREE.GridHelper(WORLD_SIZE * 2, 20, 0x334155, 0x1e293b);
         grid.rotation.x = Math.PI / 2;
         scene.add(grid);
 
-        // 電位メッシュ
         const geom = new THREE.PlaneGeometry(WORLD_SIZE * 2, WORLD_SIZE * 2, GRID_SIZE, GRID_SIZE);
         geom.setAttribute('color', new THREE.BufferAttribute(new Float32Array((GRID_SIZE + 1) * (GRID_SIZE + 1) * 3), 3));
 
@@ -643,7 +680,6 @@
         scene.add(mesh);
         meshRef.current = mesh;
 
-        // ワイヤーフレーム
         const wire = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.07 }));
         mesh.add(wire);
 
@@ -672,7 +708,6 @@
         };
       }, []);
 
-      // メッシュの電位高さ・カラー更新
       useEffect(() => {
         const mesh = meshRef.current;
         const scene = sceneRef.current;
@@ -708,7 +743,6 @@
         colAttr.needsUpdate = true;
         geom.computeVertexNormals();
 
-        // 3D 電荷マーカー
         markersRef.current.forEach(m => scene.remove(m));
         markersRef.current = [];
 
@@ -747,7 +781,7 @@
     }
 
     /* ==========================================================================
-       6. クイズ選択肢プレビュー用 正方形 1:1 レンダラー
+       6. クイズ選択肢プレビュー用 単色・滑らか Marching Squares レンダラー
        ========================================================================== */
     function QuizChoiceThumbnail({ option, type }) {
       const canvasRef = useRef(null);
@@ -755,15 +789,15 @@
       useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
-        const size = 180;
+        const size = 160; // 内部描画解像度
         canvas.width = size;
         canvas.height = size;
         const ctx = canvas.getContext('2d');
 
-        ctx.fillStyle = '#020617';
+        ctx.fillStyle = '#090e1a';
         ctx.fillRect(0, 0, size, size);
 
-        // グリッド
+        // 薄い背景グリッド
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 1;
         const step = 20;
@@ -775,74 +809,30 @@
         }
 
         if (type === 'pattern') {
-          // 等電位線パターン描画 (1:1 正方形)
-          if (option.charges.length > 0) {
-            const imgData = ctx.createImageData(size, size);
-            const data = imgData.data;
-            const scale = size / 380;
-            const sampleStep = 2;
+          // 滑らかな単色等電位線 (isMonochrome = true: 色のネタバレなし！)
+          drawSmoothContours(ctx, option.charges, size, size, true);
 
-            for (let py = 0; py < size; py += sampleStep) {
-              const wy = (py - size / 2) / scale;
-              for (let px = 0; px < size; px += sampleStep) {
-                const wx = (px - size / 2) / scale;
-                const V = calculatePotential(wx, wy, option.charges);
-
-                const levelSpacing = 30;
-                const mod = Math.abs(V) % levelSpacing;
-                const isContour = mod < 2.5;
-
-                const normV = Math.tanh(V / 300);
-                let r = 10, g = 18, b = 35;
-                if (normV > 0) {
-                  r = Math.floor(25 + 230 * normV);
-                  g = Math.floor(30 + 70 * normV);
-                  b = Math.floor(40 + 30 * (1 - normV));
-                } else {
-                  const absV = -normV;
-                  r = Math.floor(25 + 30 * (1 - absV));
-                  g = Math.floor(35 + 130 * absV);
-                  b = Math.floor(60 + 215 * absV);
-                }
-
-                if (isContour) {
-                  r = Math.min(255, r + 120);
-                  g = Math.min(255, g + 120);
-                  b = Math.min(255, b + 120);
-                }
-
-                for (let dy = 0; dy < sampleStep && py + dy < size; dy++) {
-                  for (let dx = 0; dx < sampleStep && px + dx < size; dx++) {
-                    const idx = ((py + dy) * size + (px + dx)) * 4;
-                    data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 200;
-                  }
-                }
-              }
-            }
-            ctx.putImageData(imgData, 0, 0);
-
-            // 重要：電荷の位置には符号(+/-)を書かず、中立なグレー/白の丸（⚫）のみを表示（推論を促す）
-            option.charges.forEach(c => {
-              const sp = worldToScreen(c.x, c.y, size, size);
-              ctx.fillStyle = '#e2e8f0';
-              ctx.beginPath();
-              ctx.arc(sp.x, sp.y, 5.5, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = '#0f172a';
-              ctx.lineWidth = 1.5;
-              ctx.stroke();
-            });
-          }
+          // 電荷位置の中立な白丸（符号・数値なし）
+          option.charges.forEach(c => {
+            const sp = worldToScreen(c.x, c.y, size, size);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#090e1a';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          });
         } else if (type === 'graph') {
-          // 断面グラフ描画 (1:1 正方形)
+          // 断面グラフ (1:1 正方形)
           const zeroY = size / 2;
           const midX = size / 2;
 
-          ctx.strokeStyle = '#64748b';
+          ctx.strokeStyle = '#475569';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.moveTo(10, zeroY); ctx.lineTo(size - 10, zeroY);
-          ctx.moveTo(midX, size - 10); ctx.lineTo(midX, 10);
+          ctx.moveTo(8, zeroY); ctx.lineTo(size - 8, zeroY);
+          ctx.moveTo(midX, size - 8); ctx.lineTo(midX, 8);
           ctx.stroke();
 
           ctx.fillStyle = '#94a3b8';
@@ -851,10 +841,9 @@
           ctx.fillText('V', midX + 6, 12);
           ctx.fillText('O', midX - 10, zeroY + 12);
 
-          // 曲線
           ctx.beginPath();
           ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 3;
+          ctx.lineWidth = 2.5;
           for (let px = 0; px < size; px++) {
             const wx = ((px - midX) / midX) * 200;
             const V = calculatePotential(wx, 0, option.charges);
@@ -864,14 +853,13 @@
           }
           ctx.stroke();
 
-          // 電荷位置の無地マーカー
           option.charges.forEach(c => {
             const cpx = midX + (c.x / 200) * midX;
-            ctx.fillStyle = '#e2e8f0';
+            ctx.fillStyle = '#ffffff';
             ctx.beginPath();
-            ctx.arc(cpx, zeroY, 4, 0, Math.PI * 2);
+            ctx.arc(cpx, zeroY, 3.5, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = '#0f172a';
+            ctx.strokeStyle = '#090e1a';
             ctx.lineWidth = 1;
             ctx.stroke();
           });
@@ -879,12 +867,12 @@
       }, [option, type]);
 
       return (
-        <canvas ref={canvasRef} className="w-full aspect-square rounded-md bg-slate-950 border border-slate-700/60 block shadow-inner" />
+        <canvas ref={canvasRef} className="w-full h-full aspect-square rounded bg-[#090e1a] border border-slate-700/60 block shadow-inner" />
       );
     }
 
     /* ==========================================================================
-       7. メイン App コンポーネント
+       7. メイン App コンポーネント (コンパクトなレスポンシブUI)
        ========================================================================== */
     function App() {
       const [mode, setMode] = useState('lab'); // 'lab' | 'quiz'
@@ -902,7 +890,7 @@
 
       const currentQuiz = QUIZ_PROBLEMS[quizIdx];
 
-      // テスト電荷のアニメーションループ
+      // テスト電荷アニメーション
       useEffect(() => {
         if (testCharges.length === 0) return;
         const interval = setInterval(() => {
@@ -935,7 +923,6 @@
         return () => clearInterval(interval);
       }, [testCharges.length, charges]);
 
-      // プリセット適用
       const applyPreset = (type) => {
         setTestCharges([]);
         if (type === 'dipole') {
@@ -952,7 +939,6 @@
         }
       };
 
-      // クイズモード切替時の処理
       const handleSwitchMode = (newMode) => {
         setMode(newMode);
         if (newMode === 'quiz') {
@@ -966,14 +952,12 @@
         }
       };
 
-      // クイズ回答処理
       const handleAnswerQuiz = (choiceIdx) => {
         if (isAnswered) return;
         setSelectedChoice(choiceIdx);
         setIsAnswered(true);
       };
 
-      // 次の問題へ
       const handleNextQuiz = () => {
         const nextIdx = (quizIdx + 1) % QUIZ_PROBLEMS.length;
         setQuizIdx(nextIdx);
@@ -986,15 +970,15 @@
       return (
         <div className="flex flex-col h-full bg-brand-dark text-slate-100">
           {/* ヘッダー */}
-          <header className="h-12 bg-slate-950 border-b border-brand-border px-4 flex items-center justify-between shrink-0">
+          <header className="h-11 bg-slate-950 border-b border-brand-border px-3.5 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
-              <span className="text-base font-bold bg-gradient-to-r from-red-400 via-sky-400 to-blue-400 bg-clip-text text-transparent">
+              <span className="text-sm sm:text-base font-bold bg-gradient-to-r from-red-400 via-sky-400 to-blue-400 bg-clip-text text-transparent">
                 ⚡ Potential & Field 3D
               </span>
-              <span className="text-xs text-slate-400 hidden sm:inline">高校物理 電位・電場 Reactラボ</span>
+              <span className="text-[11px] text-slate-400 hidden sm:inline">高校物理 電位・電場 Reactラボ</span>
             </div>
 
-            <div className="flex bg-brand-card p-1 rounded-lg border border-brand-border">
+            <div className="flex bg-brand-card p-0.5 rounded-lg border border-brand-border">
               <button
                 onClick={() => handleSwitchMode('lab')}
                 className={`px-3 py-1 text-xs font-semibold rounded-md transition ${mode === 'lab' ? 'bg-brand-blue text-slate-950 font-bold' : 'text-slate-400 hover:text-white'}`}
@@ -1011,9 +995,9 @@
           </header>
 
           {/* メイングリッド */}
-          <main className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 p-3 min-h-0 overflow-hidden">
+          <main className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2.5 p-2.5 min-h-0 overflow-hidden">
             {/* 左ペイン: 2Dキャンバス & 断面グラフ & 操作ツールバー */}
-            <div className="flex flex-col gap-2.5 h-full min-h-0">
+            <div className="flex flex-col gap-2 h-full min-h-0">
               <div className="flex-1 min-h-0">
                 <TwoDCanvas
                   charges={charges}
@@ -1026,7 +1010,6 @@
                 />
               </div>
 
-              {/* 断面グラフ */}
               <PotentialGraph
                 charges={charges}
                 isQuizMode={mode === 'quiz'}
@@ -1035,47 +1018,47 @@
 
               {/* 実験モード時ツールバー */}
               {mode === 'lab' && (
-                <div className="bg-brand-card border border-brand-border rounded-lg p-2.5 flex flex-col gap-2 text-xs shrink-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-slate-400">プリセット:</span>
-                    <button onClick={() => applyPreset('dipole')} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600">⚡ 異種2電荷 (+ -)</button>
-                    <button onClick={() => applyPreset('same2')} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600">⚡⚡ 同種2電荷 (+ +)</button>
-                    <button onClick={() => applyPreset('triple')} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600">⚡ 3電荷 (+ - +)</button>
-                    <button onClick={() => applyPreset('quad')} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600">🔲 4電荷四重極</button>
+                <div className="bg-brand-card border border-brand-border rounded-lg p-2 flex flex-col gap-1.5 text-xs shrink-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-slate-400 text-[11px]">プリセット:</span>
+                    <button onClick={() => applyPreset('dipole')} className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 text-[11px]">⚡ 異種2電荷 (+ -)</button>
+                    <button onClick={() => applyPreset('same2')} className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 text-[11px]">⚡⚡ 同種2電荷 (+ +)</button>
+                    <button onClick={() => applyPreset('triple')} className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 text-[11px]">⚡ 3電荷 (+ - +)</button>
+                    <button onClick={() => applyPreset('quad')} className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 text-[11px]">🔲 4電荷四重極</button>
                   </div>
 
-                  <div className="flex items-center justify-between flex-wrap gap-2 border-t border-brand-border pt-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-400">表示:</span>
+                  <div className="flex items-center justify-between flex-wrap gap-1.5 border-t border-brand-border pt-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-slate-400 text-[11px]">表示:</span>
                       <button
                         onClick={() => setOptions(p => ({ ...p, contour: !p.contour }))}
-                        className={`px-2 py-1 rounded border text-xs font-semibold ${options.contour ? 'bg-brand-blue text-slate-950 border-brand-blue' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
+                        className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${options.contour ? 'bg-brand-blue text-slate-950 border-brand-blue' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
                       >
                         等電位線
                       </button>
                       <button
                         onClick={() => setOptions(p => ({ ...p, field: !p.field }))}
-                        className={`px-2 py-1 rounded border text-xs font-semibold ${options.field ? 'bg-brand-blue text-slate-950 border-brand-blue' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
+                        className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${options.field ? 'bg-brand-blue text-slate-950 border-brand-blue' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
                       >
                         電気力線
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-400">テスト電荷:</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-slate-400 text-[11px]">テスト電荷:</span>
                       <button
                         onClick={() => setTestCharges(p => [...p, { x: (Math.random() - 0.5) * 160, y: (Math.random() - 0.5) * 160, vx: 0, vy: 0, q: 1, trail: [], life: 0 }])}
-                        className="px-2 py-1 bg-red-950 text-red-300 border border-red-700 hover:bg-red-900 rounded font-semibold"
+                        className="px-2 py-0.5 bg-red-950 text-red-300 border border-red-700 hover:bg-red-900 rounded font-semibold text-[11px]"
                       >
                         +q 投入
                       </button>
                       <button
                         onClick={() => setTestCharges(p => [...p, { x: (Math.random() - 0.5) * 160, y: (Math.random() - 0.5) * 160, vx: 0, vy: 0, q: -1, trail: [], life: 0 }])}
-                        className="px-2 py-1 bg-blue-950 text-blue-300 border border-blue-700 hover:bg-blue-900 rounded font-semibold"
+                        className="px-2 py-0.5 bg-blue-950 text-blue-300 border border-blue-700 hover:bg-blue-900 rounded font-semibold text-[11px]"
                       >
                         -q 投入
                       </button>
-                      <button onClick={() => setTestCharges([])} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 text-slate-300">
+                      <button onClick={() => setTestCharges([])} className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 text-slate-300 text-[11px]">
                         消去
                       </button>
                     </div>
@@ -1089,24 +1072,25 @@
               {mode === 'lab' ? (
                 <ThreeDView charges={charges} />
               ) : (
-                <div className="flex flex-col h-full min-h-0 gap-3 overflow-y-auto pr-1">
-                  {/* 問題文カード */}
-                  <div className="bg-brand-card border border-brand-border rounded-lg p-3.5 shrink-0 shadow-lg">
-                    <div className="inline-block px-2.5 py-0.5 bg-blue-600 text-white font-bold text-[11px] rounded mb-2">
-                      {currentQuiz.badge}
+                <div className="flex flex-col h-full min-h-0 gap-2 overflow-y-auto pr-1">
+                  {/* 問題文カード (コンパクト) */}
+                  <div className="bg-brand-card border border-brand-border rounded-lg p-2.5 shrink-0 shadow">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="px-2 py-0.5 bg-blue-600/90 text-white font-bold text-[10px] rounded">
+                        {currentQuiz.badge}
+                      </span>
                     </div>
-                    <div className="font-bold text-sm leading-relaxed text-slate-100 mb-1">
+                    <div className="font-bold text-xs sm:text-sm leading-snug text-slate-100 mb-1">
                       {currentQuiz.question}
                     </div>
-                    <div className="text-xs text-slate-400">
+                    <div className="text-[11px] text-slate-400">
                       {currentQuiz.subtext}
                     </div>
                   </div>
 
-                  {/* 選択肢グリッド */}
+                  {/* 選択肢グリッド (コンパクトな2x2で画面内にすっきり収まる) */}
                   {currentQuiz.type === 'concept' ? (
-                    // 概念テキスト4択
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {currentQuiz.textOptions.map((optText, idx) => {
                         const isSelected = selectedChoice === idx;
                         const isCorrect = idx === currentQuiz.correctIdx;
@@ -1119,17 +1103,16 @@
                           <button
                             key={idx}
                             onClick={() => handleAnswerQuiz(idx)}
-                            className={`p-3.5 border-2 rounded-lg text-left transition flex flex-col justify-between ${btnStyle}`}
+                            className={`p-2.5 border-2 rounded-lg text-left transition flex flex-col justify-between ${btnStyle}`}
                           >
-                            <span className="text-xs font-bold text-brand-blue mb-1">選択肢 {['A', 'B', 'C', 'D'][idx]}</span>
-                            <span className="text-xs leading-relaxed">{optText}</span>
+                            <span className="text-[11px] font-bold text-brand-blue mb-1">選択肢 {['A', 'B', 'C', 'D'][idx]}</span>
+                            <span className="text-xs leading-tight">{optText}</span>
                           </button>
                         );
                       })}
                     </div>
                   ) : (
-                    // 正方形 1:1 画像プレビュー付き 4択
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 gap-2">
                       {currentQuiz.options.map((opt, idx) => {
                         const isSelected = selectedChoice === idx;
                         const isCorrect = idx === currentQuiz.correctIdx;
@@ -1142,10 +1125,12 @@
                           <div
                             key={opt.id}
                             onClick={() => handleAnswerQuiz(idx)}
-                            className={`p-2 border-2 rounded-lg cursor-pointer transition flex flex-col items-center gap-1.5 shadow-md ${cardStyle}`}
+                            className={`p-1.5 border-2 rounded-lg cursor-pointer transition flex flex-col items-center gap-1 shadow max-w-[170px] mx-auto w-full ${cardStyle}`}
                           >
-                            <QuizChoiceThumbnail option={opt} type={currentQuiz.type} />
-                            <div className="font-bold text-xs text-slate-200">
+                            <div className="w-full aspect-square max-h-28">
+                              <QuizChoiceThumbnail option={opt} type={currentQuiz.type} />
+                            </div>
+                            <div className="font-bold text-[11px] text-slate-200">
                               選択肢 <span className="text-brand-blue">{['A', 'B', 'C', 'D'][idx]}</span>
                             </div>
                           </div>
@@ -1156,9 +1141,9 @@
 
                   {/* 回答・解説 & 3D電位マップ連動パネル */}
                   {isAnswered && (
-                    <div className="bg-brand-card border border-brand-border rounded-lg p-3.5 flex flex-col gap-2.5 animate-fadeIn">
+                    <div className="bg-brand-card border border-brand-border rounded-lg p-2.5 flex flex-col gap-1.5 shadow-lg animate-fadeIn shrink-0">
                       <div className="flex items-center justify-between">
-                        <div className="font-bold text-sm flex items-center gap-2">
+                        <div className="font-bold text-xs sm:text-sm flex items-center gap-1.5">
                           {selectedChoice === currentQuiz.correctIdx ? (
                             <span className="text-emerald-400">🎉 正解！よく見極められました！</span>
                           ) : (
@@ -1167,22 +1152,22 @@
                         </div>
                         <button
                           onClick={handleNextQuiz}
-                          className="px-3 py-1 bg-brand-blue hover:bg-sky-400 text-slate-950 font-bold text-xs rounded transition"
+                          className="px-2.5 py-0.5 bg-brand-blue hover:bg-sky-400 text-slate-950 font-bold text-xs rounded transition"
                         >
                           次の問題へ ▶
                         </button>
                       </div>
 
-                      <p className="text-xs text-slate-300 leading-relaxed">
+                      <p className="text-[11px] text-slate-300 leading-relaxed">
                         {currentQuiz.explanation}
                       </p>
 
-                      <div className="bg-slate-950/80 p-2 rounded border border-brand-border text-xs font-mono text-brand-blue">
+                      <div className="bg-slate-950/80 px-2 py-1 rounded border border-brand-border text-[11px] font-mono text-brand-blue">
                         公式: {currentQuiz.formula}
                       </div>
 
-                      {/* 答え合わせ用 3D電位マップのプレビュー */}
-                      <div className="h-44 w-full rounded-lg overflow-hidden border border-brand-border mt-1">
+                      {/* 答え合わせ用 3D電位マップ */}
+                      <div className="h-32 w-full rounded overflow-hidden border border-brand-border mt-0.5">
                         <ThreeDView charges={currentQuiz.charges} />
                       </div>
                     </div>
@@ -1195,7 +1180,6 @@
       );
     }
 
-    // ルートマウント
     const root = ReactDOM.createRoot(document.getElementById('root'));
     root.render(<App />);
   </script>
