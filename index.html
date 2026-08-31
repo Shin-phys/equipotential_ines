@@ -1,635 +1,84 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>電位・電場 3D & 2D ビジュアライザー | 高校物理シミュレーター</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>電位・電場 3D & 2D ビジュアライザー | 高校物理 React シミュレーター</title>
+
+  <!-- React 18 & ReactDOM & Babel CDN -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
   <!-- Three.js & OrbitControls CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <style>
-    :root {
-      --bg-dark: #0f172a;
-      --bg-card: #1e293b;
-      --bg-card-hover: #334155;
-      --accent-blue: #38bdf8;
-      --accent-pos: #ef4444;
-      --accent-neg: #3b82f6;
-      --text-main: #f8fafc;
-      --text-sub: #94a3b8;
-      --border: #334155;
-      --radius: 8px;
-    }
 
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              dark: '#090d16',
+              card: '#131d31',
+              cardHover: '#1c2944',
+              border: '#223252',
+              blue: '#38bdf8',
+              pos: '#ef4444',
+              neg: '#3b82f6',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
     * {
       box-sizing: border-box;
-      margin: 0;
-      padding: 0;
       user-select: none;
     }
-
     body {
+      margin: 0;
+      background-color: #090d16;
+      color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      background-color: var(--bg-dark);
-      color: var(--text-main);
       height: 100vh;
-      display: flex;
-      flex-direction: column;
       overflow: hidden;
     }
-
-    /* ヘッダー */
-    header {
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
       background: #090d16;
-      border-bottom: 1px solid var(--border);
-      padding: 8px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      height: 52px;
-      flex-shrink: 0;
     }
-
-    .app-title {
-      font-size: 1.1rem;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--text-main);
+    ::-webkit-scrollbar-thumb {
+      background: #223252;
+      border-radius: 3px;
     }
-    .app-title span {
-      background: linear-gradient(135deg, #f87171, #60a5fa);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .tabs {
-      display: flex;
-      gap: 4px;
-      background: var(--bg-card);
-      padding: 3px;
-      border-radius: var(--radius);
-    }
-
-    .tab-btn {
-      padding: 6px 14px;
-      background: transparent;
-      border: none;
-      color: var(--text-sub);
-      font-size: 0.85rem;
-      font-weight: 600;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .tab-btn.active {
-      background: var(--accent-blue);
-      color: #0f172a;
-    }
-
-    /* メインコンテナ */
-    main {
-      flex: 1;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      padding: 10px;
-      min-height: 0;
-      background: var(--bg-dark);
-    }
-
-    /* パネル共通 */
-    .panel {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      position: relative;
-    }
-
-    /* 左側 2D・コントロールエリア */
-    .left-container {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      height: 100%;
-      min-height: 0;
-    }
-
-    .canvas-2d-box {
-      flex: 1.2;
-      min-height: 0;
-      position: relative;
-      background: #020617;
-      border-radius: var(--radius);
-      overflow: hidden;
-      border: 1px solid var(--border);
-    }
-
-    #canvas2d {
-      width: 100%;
-      height: 100%;
-      display: block;
-      cursor: crosshair;
-    }
-
-    .canvas-overlay-guide {
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      font-size: 0.72rem;
-      color: var(--text-sub);
-      background: rgba(15, 23, 42, 0.75);
-      padding: 4px 8px;
-      border-radius: 4px;
-      pointer-events: none;
-    }
-
-    /* 断面グラフエリア */
-    .graph-section {
-      height: 130px;
-      background: #020617;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      position: relative;
-      flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-    }
-    .graph-title {
-      font-size: 0.72rem;
-      color: var(--text-sub);
-      padding: 3px 8px;
-      background: rgba(30, 41, 59, 0.8);
-      display: flex;
-      justify-content: space-between;
-    }
-    #graphCanvas {
-      flex: 1;
-      width: 100%;
-      display: block;
-    }
-
-    /* 操作コントロールツールバー */
-    .control-toolbar {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 0.78rem;
-    }
-
-    .toolbar-row {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .btn {
-      background: #334155;
-      color: var(--text-main);
-      border: 1px solid #475569;
-      padding: 4px 10px;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.15s;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .btn:hover {
-      background: #475569;
-      border-color: #64748b;
-    }
-    .btn.active {
-      background: var(--accent-blue);
-      color: #0f172a;
-      border-color: var(--accent-blue);
-      font-weight: 700;
-    }
-    .btn-pos {
-      background: #7f1d1d;
-      border-color: #dc2626;
-      color: #fecaca;
-    }
-    .btn-pos:hover { background: #991b1b; }
-    .btn-neg {
-      background: #1e3a8a;
-      border-color: #2563eb;
-      color: #bfdbfe;
-    }
-    .btn-neg:hover { background: #1e40af; }
-    .btn-action {
-      background: #0284c7;
-      border-color: #38bdf8;
-      color: white;
-    }
-    .btn-action:hover { background: #0369a1; }
-
-    /* 電荷リスト編集バー */
-    .charges-list {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      padding-bottom: 2px;
-    }
-    .charge-chip {
-      background: #0f172a;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 2px 6px;
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 0.72rem;
-    }
-    .charge-chip.selected {
-      border-color: var(--accent-blue);
-      background: #1e293b;
-    }
-
-    /* 右側 3D・クイズエリア */
-    .right-container {
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      position: relative;
-    }
-
-    #three-view-box {
-      flex: 1;
-      position: relative;
-      background: #020617;
-      border-radius: var(--radius);
-      overflow: hidden;
-      border: 1px solid var(--border);
-    }
-    #canvas3d {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .view3d-legend {
-      position: absolute;
-      bottom: 8px;
-      right: 8px;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 0.72rem;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      pointer-events: none;
-    }
-    .legend-bar {
-      height: 8px;
-      width: 120px;
-      border-radius: 4px;
-      background: linear-gradient(to right, #3b82f6, #06b6d4, #10b981, #eab308, #ef4444);
-    }
-    .legend-labels {
-      display: flex;
-      justify-content: space-between;
-      color: var(--text-sub);
-      font-size: 0.65rem;
-    }
-
-    /* クイズモード用オーバーレイ・パネル */
-    #quiz-view {
-      display: none;
-      height: 100%;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .quiz-question-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 12px 16px;
-      font-size: 0.9rem;
-    }
-    .quiz-badge {
-      display: inline-block;
-      padding: 2px 8px;
-      background: #3b82f6;
-      color: white;
-      font-size: 0.7rem;
-      font-weight: 700;
-      border-radius: 4px;
-      margin-bottom: 6px;
-    }
-    .quiz-text {
-      font-weight: 600;
-      line-height: 1.4;
-      margin-bottom: 4px;
-    }
-    .quiz-subtext {
-      font-size: 0.78rem;
-      color: var(--text-sub);
-    }
-
-    .quiz-options-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-    .quiz-option {
-      background: #0b1329;
-      border: 2px solid var(--border);
-      border-radius: var(--radius);
-      padding: 8px;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      transition: all 0.2s;
-      position: relative;
-    }
-    .quiz-option:hover {
-      border-color: var(--accent-blue);
-      background: #172554;
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-    }
-    .quiz-option.correct {
-      border-color: #10b981 !important;
-      background: rgba(16, 185, 129, 0.2) !important;
-      box-shadow: 0 0 12px rgba(16, 185, 129, 0.4);
-    }
-    .quiz-option.wrong {
-      border-color: #ef4444 !important;
-      background: rgba(239, 68, 68, 0.2) !important;
-      box-shadow: 0 0 12px rgba(239, 68, 68, 0.4);
-    }
-    .quiz-option-canvas {
-      width: 100%;
-      height: 110px;
-      border-radius: 6px;
-      background: #020617;
-      border: 1px solid #334155;
-      display: block;
-    }
-    .quiz-option-label {
-      font-size: 0.82rem;
-      margin-top: 6px;
-      font-weight: 600;
-      color: var(--text-main);
-      text-align: center;
-    }
-
-    .quiz-feedback {
-      background: #0f172a;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 10px 14px;
-      font-size: 0.82rem;
-      display: none;
-    }
-    .quiz-feedback.show {
-      display: block;
-    }
-    .quiz-feedback-title {
-      font-weight: 700;
-      font-size: 0.95rem;
-      margin-bottom: 4px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .feedback-correct { color: #10b981; }
-    .feedback-wrong { color: #ef4444; }
-    .quiz-math-box {
-      background: rgba(30, 41, 59, 0.7);
-      padding: 6px 10px;
-      border-radius: 4px;
-      margin: 6px 0;
-      font-family: monospace, sans-serif;
-      color: #38bdf8;
-      font-size: 0.8rem;
-    }
-
-    /* モバイル・狭画面対応 */
-    @media (max-width: 900px) {
-      body {
-        height: auto;
-        overflow: auto;
-      }
-      main {
-        grid-template-columns: 1fr;
-        height: auto;
-      }
-      .left-container, .right-container {
-        height: 520px;
-      }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #38bdf8;
     }
   </style>
 </head>
-<body>
+<body class="bg-brand-dark text-slate-100 flex flex-col h-screen overflow-hidden">
+  <div id="root" class="h-full flex flex-col"></div>
 
-  <!-- ヘッダー -->
-  <header>
-    <div class="app-title">
-      <span>⚡ Potential & Field 3D</span>
-      <small style="font-size:0.75rem; color:var(--text-sub); font-weight:normal;">高校物理 電位・電場ラボ</small>
-    </div>
-    <div class="tabs">
-      <button class="tab-btn active" id="tab-lab" onclick="switchMode('lab')">🧪 自由実験モード</button>
-      <button class="tab-btn" id="tab-quiz" onclick="switchMode('quiz')">🎯 クイズモード</button>
-    </div>
-  </header>
+  <!-- React アプリケーションコード -->
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
-  <!-- メインコンテンツ -->
-  <main>
-    <!-- 左側エリア: 2Dキャンバス & 断面グラフ & コントロール -->
-    <div class="left-container">
-      <!-- 2D キャンバス -->
-      <div class="canvas-2d-box">
-        <canvas id="canvas2d"></canvas>
-        <div class="canvas-overlay-guide">
-          🖱️ 電荷ドラッグ移動 / クリックでテスト電荷投入
-        </div>
-      </div>
-
-      <!-- 断面 x-V グラフ -->
-      <div class="graph-section">
-        <div class="graph-title">
-          <span>📈 y=0 軸上の断面電位グラフ V(x)</span>
-          <span id="graphCoordValue">x: 0, V: 0</span>
-        </div>
-        <canvas id="graphCanvas"></canvas>
-      </div>
-
-      <!-- 操作コントロール (実験モード時) -->
-      <div class="control-toolbar" id="lab-controls">
-        <div class="toolbar-row">
-          <span style="color:var(--text-sub)">プリセット:</span>
-          <button class="btn" onclick="applyPreset('dipole')">⚡ 異種2電荷 (+ -)</button>
-          <button class="btn" onclick="applyPreset('same2')">⚡⚡ 同種2電荷 (+ +)</button>
-          <button class="btn" onclick="applyPreset('triple')">⚡ 3電荷 (+ - +)</button>
-          <button class="btn" onclick="applyPreset('quad')">🔲 4電荷四重極</button>
-        </div>
-
-        <div class="toolbar-row" style="justify-content: space-between;">
-          <div style="display:flex; gap:6px; align-items:center;">
-            <span style="color:var(--text-sub)">表示切替:</span>
-            <button class="btn active" id="btn-toggle-contour" onclick="toggleOption('contour')">等電位線</button>
-            <button class="btn active" id="btn-toggle-field" onclick="toggleOption('field')">電気力線</button>
-            <button class="btn" id="btn-toggle-vectors" onclick="toggleOption('vectors')">電場ベクトル</button>
-          </div>
-
-          <div style="display:flex; gap:6px; align-items:center;">
-            <span style="color:var(--text-sub)">テスト電荷:</span>
-            <button class="btn btn-pos" onclick="spawnTestCharge(1)">+q 投入</button>
-            <button class="btn btn-neg" onclick="spawnTestCharge(-1)">-q 投入</button>
-            <button class="btn" onclick="clearTestCharges()">消去</button>
-          </div>
-        </div>
-
-        <div class="toolbar-row" style="border-top: 1px solid var(--border); padding-top:4px; justify-content: space-between;">
-          <div class="charges-list" id="chargesListUI">
-            <!-- 動的生成される電荷一覧 -->
-          </div>
-          <div style="display:flex; gap:4px;">
-            <button class="btn btn-pos" onclick="addCharge(1)" id="btnAddPos">+ 電荷追加</button>
-            <button class="btn btn-neg" onclick="addCharge(-1)" id="btnAddNeg">- 電荷追加</button>
-            <button class="btn" onclick="resetCharges()">リセット</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 右側エリア: 3D電位マップ (Three.js) & クイズ画面 -->
-    <div class="right-container">
-      <!-- 3D ビュー -->
-      <div id="three-view-box">
-        <canvas id="canvas3d"></canvas>
-        <div class="view3d-legend">
-          <div style="font-weight:600;">電位 V の高さ</div>
-          <div class="legend-bar"></div>
-          <div class="legend-labels">
-            <span>負(谷)</span>
-            <span>0</span>
-            <span>正(山)</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- クイズモード パネル -->
-      <div id="quiz-view">
-        <div class="quiz-question-card">
-          <div class="quiz-badge" id="quizBadge">高校物理 クイズ Q1</div>
-          <div class="quiz-text" id="quizQuestionText">問題文がここに入ります</div>
-          <div class="quiz-subtext" id="quizSubtext">左側の電荷配置を観察して、正しい選択肢を選んでください。</div>
-        </div>
-
-        <div class="quiz-options-grid" id="quizOptionsGrid">
-          <!-- 4つの選択肢 -->
-        </div>
-
-        <div class="quiz-feedback" id="quizFeedback">
-          <div class="quiz-feedback-title" id="quizFeedbackTitle"></div>
-          <div id="quizFeedbackExplanation"></div>
-          <div class="quiz-math-box" id="quizMathBox"></div>
-          <button class="btn btn-action" style="margin-top:8px; width:100%; justify-content:center;" onclick="nextQuiz()">次の問題へ ▶</button>
-        </div>
-      </div>
-    </div>
-  </main>
-
-  <script>
     /* ==========================================================================
-       1. 物理エンジン & データモデル定義
+       1. 物理エンジン・計算関数群
        ========================================================================== */
-    const COULOMB_K = 25000; // 描画スケールに適したクーロン比例定数 k
-    const SOFTENING = 14;    // 特異点発散を防ぐソフトニング距離 ε (px)
-
-    // 点電荷データ構造
-    class PointCharge {
-      constructor(x, y, q) {
-        this.x = x;       // 2D 座標 (-200 〜 +200 基準)
-        this.y = y;
-        this.q = q;       // 電気量 (+1, -1, +2, etc.)
-        this.radius = 12; // 選択判定用半径
-      }
-    }
-
-    // テスト電荷 (電場による運動シミュレーション)
-    class TestCharge {
-      constructor(x, y, q = 1) {
-        this.x = x;
-        this.y = y;
-        this.vx = 0;
-        this.vy = 0;
-        this.q = q;
-        this.trail = [];
-        this.life = 0;
-      }
-
-      update(charges, dt = 0.4) {
-        // 電場 E = -∇V から力 F = qE を計算
-        const E = calculateElectricField(this.x, this.y, charges);
-        const mass = 1.0;
-        const damping = 0.985; // 速度抵抗（電位の谷・極小値に収束しやすくする）
-
-        const ax = (this.q * E.x) / mass;
-        const ay = (this.q * E.y) / mass;
-
-        this.vx = (this.vx + ax * dt) * damping;
-        this.vy = (this.vy + ay * dt) * damping;
-
-        // 最大速度制限
-        const speed = Math.hypot(this.vx, this.vy);
-        if (speed > 18) {
-          this.vx = (this.vx / speed) * 18;
-          this.vy = (this.vy / speed) * 18;
-        }
-
-        this.x += this.vx * dt;
-        this.y += this.vy * dt;
-
-        this.life++;
-        if (this.life % 2 === 0) {
-          this.trail.push({ x: this.x, y: this.y });
-          if (this.trail.length > 50) this.trail.shift();
-        }
-
-        // 電荷への吸い込みまたは画面外判定
-        for (const c of charges) {
-          if (Math.hypot(this.x - c.x, this.y - c.y) < 10) return false;
-        }
-        if (Math.abs(this.x) > 260 || Math.abs(this.y) > 260 || this.life > 600) return false;
-        return true;
-      }
-    }
-
-    // 状態管理
-    let state = {
-      mode: 'lab', // 'lab' | 'quiz'
-      charges: [],
-      testCharges: [],
-      selectedChargeIdx: null,
-      isDraggingCharge: false,
-      options: {
-        contour: true,
-        field: true,
-        vectors: false
-      },
-      currentQuizIdx: 0,
-      quizAnswered: false
-    };
+    const COULOMB_K = 25000;
+    const SOFTENING = 14;
 
     // 電位計算: V(x, y) = Σ k * q_i / r_i
     function calculatePotential(x, y, charges) {
@@ -644,7 +93,7 @@
       return V;
     }
 
-    // 電場計算: E = (Ex, Ey) = -∇V
+    // 電場計算: E = -∇V
     function calculateElectricField(x, y, charges) {
       let Ex = 0;
       let Ey = 0;
@@ -655,7 +104,6 @@
         const r2 = dx * dx + dy * dy + SOFTENING * SOFTENING;
         const r = Math.sqrt(r2);
         const r3 = r2 * r;
-        // E = k * q * (r_vec) / r^3
         const factor = (COULOMB_K * c.q) / r3;
         Ex += factor * dx;
         Ey += factor * dy;
@@ -663,749 +111,98 @@
       return { x: Ex, y: Ey };
     }
 
-    /* ==========================================================================
-       2. 2D Canvas 描画エンジン (等電位線, 電気力線, 断面グラフ)
-       ========================================================================== */
-    const canvas2d = document.getElementById('canvas2d');
-    const ctx2d = canvas2d.getContext('2d');
-    const graphCanvas = document.getElementById('graphCanvas');
-    const graphCtx = graphCanvas.getContext('2d');
-
-    let viewWidth = 400;
-    let viewHeight = 400;
-
-    function resizeCanvas() {
-      const rect = canvas2d.parentElement.getBoundingClientRect();
-      canvas2d.width = rect.width;
-      canvas2d.height = rect.height;
-      viewWidth = rect.width;
-      viewHeight = rect.height;
-
-      const gRect = graphCanvas.parentElement.getBoundingClientRect();
-      graphCanvas.width = gRect.width;
-      graphCanvas.height = gRect.height - 24;
-    }
-    window.addEventListener('resize', () => {
-      resizeCanvas();
-      resizeThree();
-      renderAll();
-    });
-
-    // 画面座標 (px) と 物理座標 (中心0,0) の相互変換
-    function worldToScreen(wx, wy, w = viewWidth, h = viewHeight) {
-      const scale = Math.min(w, h) / 440;
+    // 2D 座標変換 (ワールド座標 [-200, 200] ⇄ スクリーン px)
+    function worldToScreen(wx, wy, w, h) {
+      const scale = Math.min(w, h) / 420;
       return {
         x: w / 2 + wx * scale,
         y: h / 2 + wy * scale
       };
     }
-    function screenToWorld(sx, sy, w = viewWidth, h = viewHeight) {
-      const scale = Math.min(w, h) / 440;
+    function screenToWorld(sx, sy, w, h) {
+      const scale = Math.min(w, h) / 420;
       return {
         x: (sx - w / 2) / scale,
         y: (sy - h / 2) / scale
       };
     }
 
-    // 2D 描画メインルーチン
-    function draw2DScene(customCharges = null, customCtx = null, width = viewWidth, height = viewHeight) {
-      const targetCtx = customCtx || ctx2d;
-      const charges = customCharges || state.charges;
-      const isQuizQuestionView = (state.mode === 'quiz' && !state.quizAnswered && !customCtx);
-
-      targetCtx.fillStyle = '#020617';
-      targetCtx.fillRect(0, 0, width, height);
-
-      // グリッド線描画
-      drawGrid(targetCtx, width, height);
-
-      if (!isQuizQuestionView) {
-        // 1. 等電位面 / カラーマップ描画 (通常時または回答後)
-        if (state.options.contour || customCtx) {
-          drawPotentialContours(targetCtx, charges, width, height);
-        }
-
-        // 2. 電場ベクトル描画
-        if (state.options.vectors && !customCtx) {
-          drawElectricFieldVectors(targetCtx, charges, width, height);
-        }
-
-        // 3. 電気力線描画
-        if (state.options.field || customCtx) {
-          drawFieldLines(targetCtx, charges, width, height);
-        }
-
-        // 4. テスト電荷 & 軌跡描画
-        if (!customCtx) {
-          drawTestCharges(targetCtx, width, height);
-        }
-      }
-
-      // 5. 点電荷本体の描画 (問題の配置として常に明瞭に表示)
-      drawPointCharges(targetCtx, charges, width, height, !customCtx);
-
-      // 6. x-V 断面ラインのガイド表示
-      if (!customCtx) {
-        drawScanLineGuide(targetCtx, width, height);
-      }
-    }
-
-    // 背景グリッド描画
-    function drawGrid(ctx, w, h) {
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 1;
-      const step = 35;
-      for (let x = (w / 2) % step; x < w; x += step) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, h);
-        ctx.stroke();
-      }
-      for (let y = (h / 2) % step; y < h; y += step) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
-      }
-      // 中心軸
-      ctx.strokeStyle = '#334155';
-      ctx.beginPath();
-      ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
-      ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
-      ctx.stroke();
-    }
-
-    // 等電位線の描画 (高速スキャン & カラーバンド)
-    function drawPotentialContours(ctx, charges, w, h) {
-      if (charges.length === 0) return;
-      const imgData = ctx.createImageData(w, h);
-      const data = imgData.data;
-      const scale = Math.min(w, h) / 440;
-      const step = 2; // パフォーマンスのためのステップサンプリング
-
-      for (let py = 0; py < h; py += step) {
-        const wy = (py - h / 2) / scale;
-        for (let px = 0; px < w; px += step) {
-          const wx = (px - w / 2) / scale;
-          const V = calculatePotential(wx, wy, charges);
-
-          // 等電位縞模様の生成
-          const levelSpacing = 30; // 等電位線の間隔
-          const mod = Math.abs(V) % levelSpacing;
-          const isContourLine = mod < 2.5;
-
-          // 色の決定 (正: 赤/オレンジ, 負: 青/紫, ゼロ: 暗緑/グレー)
-          let r = 15, g = 23, b = 42;
-          const normV = Math.tanh(V / 300); // -1 〜 1
-
-          if (normV > 0) {
-            r = Math.floor(25 + 230 * normV);
-            g = Math.floor(30 + 70 * normV);
-            b = Math.floor(40 + 30 * (1 - normV));
-          } else {
-            const absV = -normV;
-            r = Math.floor(25 + 30 * (1 - absV));
-            g = Math.floor(35 + 130 * absV);
-            b = Math.floor(60 + 215 * absV);
-          }
-
-          if (isContourLine) {
-            r = Math.min(255, r + 110);
-            g = Math.min(255, g + 110);
-            b = Math.min(255, b + 110);
-          }
-
-          for (let dy = 0; dy < step && py + dy < h; dy++) {
-            for (let dx = 0; dx < step && px + dx < w; dx++) {
-              const idx = ((py + dy) * w + (px + dx)) * 4;
-              data[idx] = r;
-              data[idx + 1] = g;
-              data[idx + 2] = b;
-              data[idx + 3] = 175; // 視認性の高い不透明度
-            }
-          }
-        }
-      }
-      ctx.putImageData(imgData, 0, 0);
-    }
-
-    // 電気力線 (Field Lines) の追跡描画
-    function drawFieldLines(ctx, charges, w = viewWidth, h = viewHeight) {
-      if (charges.length === 0) return;
-      ctx.lineWidth = 1.8;
-      const linesPerCharge = 16;
-      const maxSteps = 140;
-      const stepSize = 3.5;
-
-      charges.forEach(charge => {
-        // 主に正電荷から外へ向かって放射、負電荷のみの場合は周囲から描画
-        const isPos = charge.q > 0;
-        const numLines = Math.min(32, Math.abs(charge.q) * linesPerCharge);
-
-        for (let i = 0; i < numLines; i++) {
-          const angle = (i / numLines) * Math.PI * 2;
-          let curX = charge.x + Math.cos(angle) * 14;
-          let curY = charge.y + Math.sin(angle) * 14;
-
-          ctx.beginPath();
-          let sPos = worldToScreen(curX, curY, w, h);
-          ctx.moveTo(sPos.x, sPos.y);
-
-          // 力線のグラデーション色 (黄: 正 / 水色: 負)
-          ctx.strokeStyle = isPos ? 'rgba(253, 224, 71, 0.85)' : 'rgba(56, 189, 248, 0.85)';
-
-          for (let step = 0; step < maxSteps; step++) {
-            const E = calculateElectricField(curX, curY, charges);
-            const Emag = Math.hypot(E.x, E.y);
-            if (Emag < 0.05) break;
-
-            const dir = isPos ? 1 : -1;
-            const nextX = curX + dir * (E.x / Emag) * stepSize;
-            const nextY = curY + dir * (E.y / Emag) * stepSize;
-
-            sPos = worldToScreen(nextX, nextY, w, h);
-            ctx.lineTo(sPos.x, sPos.y);
-
-            curX = nextX;
-            curY = nextY;
-
-            // 他の電荷に到達したか判定
-            let reached = false;
-            for (const other of charges) {
-              if (Math.hypot(curX - other.x, curY - other.y) < 12) {
-                reached = true;
-                break;
-              }
-            }
-            if (reached || Math.abs(curX) > 240 || Math.abs(curY) > 240) break;
-          }
-          ctx.stroke();
-        }
-      });
-    }
-
-    // 電場ベクトル矢印のグリッド描画
-    function drawElectricFieldVectors(ctx, charges, w = viewWidth, h = viewHeight) {
-      const gridCount = 12;
-      const stepX = w / gridCount;
-      const stepY = h / gridCount;
-
-      for (let px = stepX / 2; px < w; px += stepX) {
-        for (let py = stepY / 2; py < h; py += stepY) {
-          const wPos = screenToWorld(px, py, w, h);
-          const E = calculateElectricField(wPos.x, wPos.y, charges);
-          const Emag = Math.hypot(E.x, E.y);
-          if (Emag < 0.01) continue;
-
-          const len = Math.min(18, Math.log10(Emag + 1) * 7 + 4);
-          const angle = Math.atan2(E.y, E.x);
-
-          ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
-          ctx.fillStyle = 'rgba(248, 250, 252, 0.45)';
-          ctx.lineWidth = 1.2;
-
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(angle);
-
-          ctx.beginPath();
-          ctx.moveTo(-len / 2, 0);
-          ctx.lineTo(len / 2, 0);
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.moveTo(len / 2, 0);
-          ctx.lineTo(len / 2 - 4, -2.5);
-          ctx.lineTo(len / 2 - 4, 2.5);
-          ctx.closePath();
-          ctx.fill();
-
-          ctx.restore();
-        }
-      }
-    }
-
-    // 点電荷の描画
-    function drawPointCharges(ctx, charges, w = viewWidth, h = viewHeight, showHighlight = true) {
-      charges.forEach((c, idx) => {
-        const sPos = worldToScreen(c.x, c.y, w, h);
-        const isPos = c.q > 0;
-        const radius = Math.max(10, Math.min(15, (w / 400) * 14));
-
-        // 影・発光エフェクト
-        ctx.shadowColor = isPos ? '#ef4444' : '#3b82f6';
-        ctx.shadowBlur = 14;
-
-        ctx.fillStyle = isPos ? '#dc2626' : '#2563eb';
-        ctx.beginPath();
-        ctx.arc(sPos.x, sPos.y, radius, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.shadowBlur = 0; // 影リセット
-        const isSelected = showHighlight && (state.selectedChargeIdx === idx);
-        ctx.strokeStyle = isSelected ? '#38bdf8' : '#ffffff';
-        ctx.lineWidth = isSelected ? 3 : 2;
-        ctx.stroke();
-
-        // 符号・電気量テキスト
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `bold ${Math.max(9, Math.floor(radius * 0.85))}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const sign = isPos ? '+' : '';
-        ctx.fillText(`${sign}${c.q}q`, sPos.x, sPos.y);
-      });
-    }
-
-    // テスト電荷と軌跡の描画
-    function drawTestCharges(ctx, w = viewWidth, h = viewHeight) {
-      state.testCharges.forEach(tc => {
-        // 軌跡
-        if (tc.trail.length > 1) {
-          ctx.beginPath();
-          const first = worldToScreen(tc.trail[0].x, tc.trail[0].y, w, h);
-          ctx.moveTo(first.x, first.y);
-          for (let i = 1; i < tc.trail.length; i++) {
-            const p = worldToScreen(tc.trail[i].x, tc.trail[i].y, w, h);
-            ctx.lineTo(p.x, p.y);
-          }
-          ctx.strokeStyle = tc.q > 0 ? 'rgba(248, 113, 113, 0.6)' : 'rgba(96, 165, 250, 0.6)';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([3, 3]);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-
-        // 本体
-        const s = worldToScreen(tc.x, tc.y, w, h);
-        ctx.fillStyle = tc.q > 0 ? '#f87171' : '#60a5fa';
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      });
-    }
-
-    // 断面スキャンライン ガイド線
-    function drawScanLineGuide(ctx, w = viewWidth, h = viewHeight) {
-      const p1 = worldToScreen(-220, 0, w, h);
-      const p2 = worldToScreen(220, 0, w, h);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
-      ctx.font = '10px sans-serif';
-      ctx.fillText('y = 0 断面線', 45, p1.y - 4);
-    }
-
-    // 断面 x-V グラフの描画
-    function drawPotentialGraph(charges = state.charges) {
-      const w = graphCanvas.width;
-      const h = graphCanvas.height;
-      const isQuizQuestionView = (state.mode === 'quiz' && !state.quizAnswered);
-
-      graphCtx.fillStyle = '#020617';
-      graphCtx.fillRect(0, 0, w, h);
-
-      // V=0 基準軸
-      const zeroY = h / 2;
-      graphCtx.strokeStyle = '#334155';
-      graphCtx.lineWidth = 1;
-      graphCtx.beginPath();
-      graphCtx.moveTo(0, zeroY);
-      graphCtx.lineTo(w, zeroY);
-      graphCtx.stroke();
-
-      // x=0 軸
-      graphCtx.beginPath();
-      graphCtx.moveTo(w / 2, 0);
-      graphCtx.lineTo(w / 2, h);
-      graphCtx.stroke();
-
-      // 電荷の位置マーカーをグラフ上にも表示 (常に表示)
-      charges.forEach(c => {
-        const px = w / 2 + (c.x / 200) * (w / 2);
-        graphCtx.fillStyle = c.q > 0 ? '#ef4444' : '#3b82f6';
-        graphCtx.beginPath();
-        graphCtx.arc(px, zeroY, 5, 0, Math.PI * 2);
-        graphCtx.fill();
-        graphCtx.strokeStyle = '#ffffff';
-        graphCtx.lineWidth = 1.5;
-        graphCtx.stroke();
-      });
-
-      if (isQuizQuestionView) {
-        // クイズ未回答時のプレースホルダー表示
-        graphCtx.fillStyle = '#64748b';
-        graphCtx.font = 'bold 12px sans-serif';
-        graphCtx.textAlign = 'center';
-        graphCtx.textBaseline = 'middle';
-        graphCtx.fillText('❓ 回答後に断面電位グラフ V(x) が表示されます', w / 2, zeroY - 20);
-        return;
-      }
-
-      // グラフ曲線プロット
-      graphCtx.beginPath();
-      const numSamples = w;
-      let first = true;
-
-      for (let px = 0; px < numSamples; px++) {
-        const wx = ((px - w / 2) / (w / 2)) * 200; // -200 〜 +200
-        const V = calculatePotential(wx, 0, charges);
-
-        // スケール変換: V をピクセル高さにマップ (クランプ)
-        const py = zeroY - Math.tanh(V / 350) * (h * 0.42);
-
-        if (first) {
-          graphCtx.moveTo(px, py);
-          first = false;
-        } else {
-          graphCtx.lineTo(px, py);
-        }
-      }
-
-      // グラデーション塗り
-      graphCtx.strokeStyle = '#38bdf8';
-      graphCtx.lineWidth = 2.5;
-      graphCtx.stroke();
-    }
-
     /* ==========================================================================
-       3. Three.js 3D電位マップ & OrbitControls
+       2. クイズデータ定義 (高校物理対応・完全な物理的推論問題)
        ========================================================================== */
-    let scene3d, camera3d, renderer3d, controls3d, potentialMesh, chargeMeshes = [];
-    const GRID_SIZE = 80; // 3Dメッシュの分割解像度
-    const WORLD_SIZE = 240;
-
-    function initThree() {
-      const container = document.getElementById('three-view-box');
-      const canvas = document.getElementById('canvas3d');
-
-      scene3d = new THREE.Scene();
-      scene3d.background = new THREE.Color(0x020617);
-
-      camera3d = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 1, 2000);
-      camera3d.position.set(0, -320, 240);
-      camera3d.up.set(0, 0, 1); // Z軸を上向きに設定
-
-      renderer3d = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
-      renderer3d.setSize(container.clientWidth, container.clientHeight);
-      renderer3d.setPixelRatio(window.devicePixelRatio);
-
-      controls3d = new THREE.OrbitControls(camera3d, renderer3d.domElement);
-      controls3d.enableDamping = true;
-      controls3d.dampingFactor = 0.08;
-      controls3d.maxPolarAngle = Math.PI / 2 + 0.1; // 地面下へ行き過ぎないよう制限
-
-      // 照明
-      const ambLight = new THREE.AmbientLight(0xffffff, 0.7);
-      scene3d.add(ambLight);
-
-      const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-      dirLight.position.set(100, -100, 200);
-      scene3d.add(dirLight);
-
-      // グリッドヘルパー
-      const gridHelper = new THREE.GridHelper(WORLD_SIZE * 2, 20, 0x334155, 0x1e293b);
-      gridHelper.rotation.x = Math.PI / 2;
-      scene3d.add(gridHelper);
-
-      // 電位メッシュの初期化
-      const geom = new THREE.PlaneGeometry(WORLD_SIZE * 2, WORLD_SIZE * 2, GRID_SIZE, GRID_SIZE);
-      geom.setAttribute('color', new THREE.BufferAttribute(new Float32Array((GRID_SIZE + 1) * (GRID_SIZE + 1) * 3), 3));
-
-      const mat = new THREE.MeshStandardMaterial({
-        wireframe: false,
-        vertexColors: true,
-        roughness: 0.3,
-        metalness: 0.1,
-        side: THREE.DoubleSide
-      });
-
-      potentialMesh = new THREE.Mesh(geom, mat);
-      scene3d.add(potentialMesh);
-
-      // ワイヤーフレームオーバーレイ
-      const wireMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.08 });
-      const wireMesh = new THREE.Mesh(geom, wireMat);
-      potentialMesh.add(wireMesh);
-    }
-
-    function resizeThree() {
-      const container = document.getElementById('three-view-box');
-      if (!renderer3d || !container) return;
-      camera3d.aspect = container.clientWidth / container.clientHeight;
-      camera3d.updateProjectionMatrix();
-      renderer3d.setSize(container.clientWidth, container.clientHeight);
-    }
-
-    // 3D 電位メッシュ頂点高さ・カラー更新
-    function updatePotential3DMesh(charges = state.charges) {
-      if (!potentialMesh) return;
-      const geom = potentialMesh.geometry;
-      const posAttr = geom.attributes.position;
-      const colAttr = geom.attributes.color;
-
-      const vPos = posAttr.array;
-      const vCol = colAttr.array;
-
-      for (let i = 0; i < posAttr.count; i++) {
-        const x = vPos[i * 3];
-        const y = vPos[i * 3 + 1];
-
-        // 電位 V の計算
-        const V = calculatePotential(x * (200 / WORLD_SIZE), y * (200 / WORLD_SIZE), charges);
-
-        // Z軸高さを電位に設定 (スケール調整 & クランプ)
-        const zHeight = Math.tanh(V / 300) * 85;
-        vPos[i * 3 + 2] = zHeight;
-
-        // 頂点カラー設定 (正: 赤〜黄, 負: 青〜水色, ゼロ: 緑/暗色)
-        const normV = Math.tanh(V / 300); // -1 〜 +1
-        let r = 0.1, g = 0.2, b = 0.3;
-
-        if (normV > 0) {
-          r = 0.3 + 0.7 * normV;
-          g = 0.2 + 0.6 * (1 - normV) * normV * 2;
-          b = 0.1;
-        } else {
-          const absV = -normV;
-          r = 0.05;
-          g = 0.3 + 0.6 * absV;
-          b = 0.4 + 0.6 * absV;
-        }
-
-        vCol[i * 3] = r;
-        vCol[i * 3 + 1] = g;
-        vCol[i * 3 + 2] = b;
-      }
-
-      posAttr.needsUpdate = true;
-      colAttr.needsUpdate = true;
-      geom.computeVertexNormals();
-
-      // 電荷位置の3D球体マーカー更新
-      updateCharge3DMarkers(charges);
-    }
-
-    // 3D 空間上の電荷球体マーカー
-    function updateCharge3DMarkers(charges) {
-      // 既存マーカー削除
-      chargeMeshes.forEach(m => scene3d.remove(m));
-      chargeMeshes = [];
-
-      const sphereGeom = new THREE.SphereGeometry(6, 16, 16);
-
-      charges.forEach(c => {
-        const mat = new THREE.MeshStandardMaterial({
-          color: c.q > 0 ? 0xef4444 : 0x3b82f6,
-          emissive: c.q > 0 ? 0x991b1b : 0x1e3a8a,
-          roughness: 0.2
-        });
-        const mesh = new THREE.Mesh(sphereGeom, mat);
-        const x3d = c.x * (WORLD_SIZE / 200);
-        const y3d = c.y * (WORLD_SIZE / 200);
-        const V = calculatePotential(c.x, c.y, charges);
-        const z3d = Math.tanh(V / 300) * 85 + (c.q > 0 ? 5 : -5);
-
-        mesh.position.set(x3d, y3d, z3d);
-        scene3d.add(mesh);
-        chargeMeshes.push(mesh);
-      });
-    }
-
-    /* ==========================================================================
-       4. ユーザー操作・インタラクション
-       ========================================================================== */
-    // プリセット適用
-    function applyPreset(type) {
-      state.testCharges = [];
-      if (type === 'dipole') {
-        state.charges = [
-          new PointCharge(-70, 0, 1),
-          new PointCharge(70, 0, -1)
-        ];
-      } else if (type === 'same2') {
-        state.charges = [
-          new PointCharge(-70, 0, 1),
-          new PointCharge(70, 0, 1)
-        ];
-      } else if (type === 'triple') {
-        state.charges = [
-          new PointCharge(-100, 0, 1),
-          new PointCharge(0, 0, -1),
-          new PointCharge(100, 0, 1)
-        ];
-      } else if (type === 'quad') {
-        state.charges = [
-          new PointCharge(-60, -60, 1),
-          new PointCharge(60, -60, -1),
-          new PointCharge(60, 60, 1),
-          new PointCharge(-60, 60, -1)
-        ];
-      }
-      renderAll();
-      updateChargesListUI();
-    }
-
-    // 表示オプション切り替え
-    function toggleOption(key) {
-      state.options[key] = !state.options[key];
-      document.getElementById(`btn-toggle-${key}`).classList.toggle('active', state.options[key]);
-      renderAll();
-    }
-
-    // テスト電荷投入
-    function spawnTestCharge(q, x = null, y = null) {
-      const posX = x !== null ? x : (Math.random() - 0.5) * 160;
-      const posY = y !== null ? y : (Math.random() - 0.5) * 160;
-      state.testCharges.push(new TestCharge(posX, posY, q));
-    }
-    function clearTestCharges() {
-      state.testCharges = [];
-      renderAll();
-    }
-
-    // 電荷追加・削除
-    function addCharge(q) {
-      if (state.charges.length >= 4) {
-        alert("配置できる電荷は最大4個までです。");
-        return;
-      }
-      const offset = (state.charges.length - 1) * 35;
-      state.charges.push(new PointCharge(offset, offset, q));
-      renderAll();
-      updateChargesListUI();
-    }
-    function resetCharges() {
-      state.charges = [];
-      state.testCharges = [];
-      renderAll();
-      updateChargesListUI();
-    }
-
-    // 電荷リストUI更新
-    function updateChargesListUI() {
-      const container = document.getElementById('chargesListUI');
-      container.innerHTML = '';
-      state.charges.forEach((c, idx) => {
-        const chip = document.createElement('div');
-        chip.className = `charge-chip ${state.selectedChargeIdx === idx ? 'selected' : ''}`;
-        chip.innerHTML = `
-          <span style="color:${c.q > 0 ? '#f87171' : '#60a5fa'}; font-weight:bold;">${c.q > 0 ? '+' : ''}${c.q}q</span>
-          <button style="background:none;border:none;color:#94a3b8;cursor:pointer;" onclick="removeCharge(${idx})">×</button>
-        `;
-        container.appendChild(chip);
-      });
-      document.getElementById('btnAddPos').disabled = state.charges.length >= 4;
-      document.getElementById('btnAddNeg').disabled = state.charges.length >= 4;
-    }
-    function removeCharge(idx) {
-      state.charges.splice(idx, 1);
-      state.selectedChargeIdx = null;
-      renderAll();
-      updateChargesListUI();
-    }
-
-    // 2D マウス / タッチイベント (電荷ドラッグ & テスト電荷投入)
-    let isMouseDown = false;
-    let dragOffset = { x: 0, y: 0 };
-
-    canvas2d.addEventListener('mousedown', (e) => {
-      const rect = canvas2d.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
-      const worldPos = screenToWorld(mouseX, mouseY);
-
-      // 電荷のドラッグ開始判定
-      let hitIdx = null;
-      for (let i = 0; i < state.charges.length; i++) {
-        const c = state.charges[i];
-        if (Math.hypot(worldPos.x - c.x, worldPos.y - c.y) < 22) {
-          hitIdx = i;
-          break;
-        }
-      }
-
-      if (hitIdx !== null) {
-        state.selectedChargeIdx = hitIdx;
-        state.isDraggingCharge = true;
-        dragOffset.x = state.charges[hitIdx].x - worldPos.x;
-        dragOffset.y = state.charges[hitIdx].y - worldPos.y;
-      } else {
-        // 空白クリックでテスト正電荷 (+1) 投入
-        spawnTestCharge(1, worldPos.x, worldPos.y);
-      }
-      isMouseDown = true;
-      renderAll();
-      updateChargesListUI();
-    });
-
-    window.addEventListener('mousemove', (e) => {
-      if (!isMouseDown) return;
-      const rect = canvas2d.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
-      const worldPos = screenToWorld(mouseX, mouseY);
-
-      if (state.isDraggingCharge && state.selectedChargeIdx !== null) {
-        state.charges[state.selectedChargeIdx].x = Math.max(-180, Math.min(180, worldPos.x + dragOffset.x));
-        state.charges[state.selectedChargeIdx].y = Math.max(-180, Math.min(180, worldPos.y + dragOffset.y));
-        renderAll();
-      }
-    });
-
-    window.addEventListener('mouseup', () => {
-      isMouseDown = false;
-      state.isDraggingCharge = false;
-    });
-
-    /* ==========================================================================
-       5. 高校物理 クイズモード エンジン
-       ========================================================================== */
-    const quizProblems = [
+    const QUIZ_PROBLEMS = [
       {
-        badge: "問題 1 / 3: 電気双極子の等電位線・電気力線",
-        question: "左図のように、左右に正電荷 (+1q) と負電荷 (-1q) が置かれています。この空間にできる「等電位線と電気力線」の正しい分布パターンを次から選んでください。",
-        charges: [new PointCharge(-70, 0, 1), new PointCharge(70, 0, -1)],
+        id: 1,
+        badge: "第 1 問: 電気双極子の等電位線",
+        question: "左図のように、左右に等しい大きさの正電荷 (+1q) と負電荷 (-1q) が置かれています。この空間に形成される「等電位線」のパターンとして最も適切なものを次から選んでください。",
+        subtext: "※ 選択肢の電荷位置は黒丸（⚫）で示しています。等電位線の分布形状から推論してください。",
+        charges: [{ x: -75, y: 0, q: 1 }, { x: 75, y: 0, q: -1 }],
         type: 'pattern',
         options: [
-          { charges: [new PointCharge(-70, 0, 1), new PointCharge(70, 0, -1)] }, // 正解: 異種2電荷
-          { charges: [new PointCharge(-70, 0, 1), new PointCharge(70, 0, 1)] },  // 誤答: 同種正2電荷
-          { charges: [new PointCharge(-70, 0, -1), new PointCharge(70, 0, -1)] },// 誤答: 同種負2電荷
-          { charges: [new PointCharge(-50, -50, 1), new PointCharge(50, 50, -1), new PointCharge(-50, 50, -1), new PointCharge(50, -50, 1)] } // 誤答: 四重極
+          {
+            id: 'A',
+            // 正解: 異種2電荷 (+1, -1) -> 中央に電位0の垂直線、左右に卵型等電位線
+            charges: [{ x: -75, y: 0, q: 1 }, { x: 75, y: 0, q: -1 }]
+          },
+          {
+            id: 'B',
+            // 誤答: 同種正2電荷 (+1, +1) -> 反発・中央に鞍点
+            charges: [{ x: -75, y: 0, q: 1 }, { x: 75, y: 0, q: 1 }]
+          },
+          {
+            id: 'C',
+            // 誤答: 単一電荷 (+1) -> 同心円
+            charges: [{ x: 0, y: 0, q: 1 }]
+          },
+          {
+            id: 'D',
+            // 誤答: 四重極 (+1, -1, +1, -1)
+            charges: [{ x: -55, y: -55, q: 1 }, { x: 55, y: -55, q: -1 }, { x: -55, y: 55, q: -1 }, { x: 55, y: 55, q: 1 }]
+          }
         ],
         correctIdx: 0,
-        explanation: "正電荷（+1q）から出た電気力線は負電荷（-1q）へと向かい、電位は正電荷付近で高く（山）、負電荷付近で低く（谷）なります。両電荷の垂直二等分線上では電位 V = 0 の対称面が形成されます。",
-        formula: "V = k \\left( \\frac{+q}{r_1} + \\frac{-q}{r_2} \\right), \\quad E = -\\nabla V"
+        explanation: "正電荷（+1q）の周囲は電位が高く（山）、負電荷（-1q）の周囲は電位が低く（谷）なります。両電荷のちょうど真ん中（垂直二等分線上）では電位の和が V = 0 となる直線的な等電位線が通り、各電荷の近傍では引き合うように卵型の閉曲線が並びます。",
+        formula: "V = k \\left( \\frac{+q}{r_1} + \\frac{-q}{r_2} \\right) = 0 \\quad (r_1 = r_2 \\text{ の垂直二等分線上})"
       },
       {
-        badge: "問題 2 / 3: 同種正電荷の断面電位グラフ",
-        question: "左図のように、左右に対称に2つの正電荷 (+1q, +1q) が置かれています。x軸上の電位 V(x) の変化を表すグラフとして最も適切なものを次から選んでください。",
-        charges: [new PointCharge(-70, 0, 1), new PointCharge(70, 0, 1)],
+        id: 2,
+        badge: "第 2 問: 同種正電荷の断面電位グラフ",
+        question: "左図のように、左右に対称に2つの正電荷 (+1q, +1q) が置かれています。電荷を結ぶx軸上の電位変化 V(x) を表すグラフとして最も適切なものはどれですか？",
+        subtext: "※ 電位の高低と中央部分（x=0）の極値の形状に着目してください。",
+        charges: [{ x: -75, y: 0, q: 1 }, { x: 75, y: 0, q: 1 }],
         type: 'graph',
         options: [
-          { charges: [new PointCharge(-70, 0, 1), new PointCharge(70, 0, 1)] },  // 正解: 2つの山（極小値あり）
-          { charges: [new PointCharge(-70, 0, 1), new PointCharge(70, 0, -1)] }, // 誤答: 山と谷
-          { charges: [new PointCharge(-70, 0, -1), new PointCharge(70, 0, -1)] },// 誤答: 2つの谷
-          { charges: [] }                                                        // 誤答: 平坦
+          {
+            id: 'A',
+            // 正解: 2つの正の山、中央で正の極小値
+            charges: [{ x: -75, y: 0, q: 1 }, { x: 75, y: 0, q: 1 }]
+          },
+          {
+            id: 'B',
+            // 誤答: 山と谷（異種電荷）
+            charges: [{ x: -75, y: 0, q: 1 }, { x: 75, y: 0, q: -1 }]
+          },
+          {
+            id: 'C',
+            // 誤答: 2つの谷（同種負電荷）
+            charges: [{ x: -75, y: 0, q: -1 }, { x: 75, y: 0, q: -1 }]
+          },
+          {
+            id: 'D',
+            // 誤答: フラット（無電位）
+            charges: []
+          }
         ],
         correctIdx: 0,
-        explanation: "同種の正電荷同士では、各電荷の位置で電位が正の無限大方向に尖った「2つの山」を作ります。中央点（x=0）では両方の電位が重なり合って正の極小値（谷底）となり、この点で傾きゼロ（電場 E = -dV/dx = 0）となります。",
+        explanation: "同種の正電荷同士では、各電荷の位置で電位が正の無限大方向に尖った「2つの山」を作ります。中央点（x=0）では両方の電位が重なり合って正の極小値（谷底）となり、接線の傾きがゼロ（電場 E = -dV/dx = 0）となります。",
         formula: "E = - \\frac{dV}{dx} = 0 \\quad (x = 0 \\text{ で電場ゼロ})"
       },
       {
-        badge: "問題 3 / 3: 電場がゼロ (E=0) となる位置の特定",
-        question: "左図のように、x = -d に +4q、x = +d に +q の正電荷が固定されています。合成電場がゼロ (E = 0) となる点の位置として正しいものはどれですか？",
-        charges: [new PointCharge(-80, 0, 4), new PointCharge(80, 0, 1)],
+        id: 3,
+        badge: "第 3 問: 電場がゼロ (E=0) となる位置",
+        question: "左図のように、x = -d に +4q、x = +d に +q の正電荷が固定されています。2つの電荷による合成電場がゼロ (E = 0) となる位置はどこですか？",
+        subtext: "※ クーロンの法則 E = k・q / r² を用いて電場の大きさが等しくなる点を見極めてください。",
+        charges: [{ x: -80, y: 0, q: 4 }, { x: 80, y: 0, q: 1 }],
         type: 'concept',
         textOptions: [
           "2つの電荷の間で、電気量の小さい +q に近い側 (0 < x < d)",
@@ -1414,242 +211,993 @@
           "+q のさらに右側の外側領域 (x > d)"
         ],
         correctIdx: 0,
-        explanation: "クーロンの法則 E = k (q / r^2) より、2つの正電荷の間で電場が相殺してゼロになるには 4q / r1^2 = q / r2^2 ⇒ r1 = 2 * r2 を満たす必要があります。したがって、距離比が 2 : 1 となる内分点（x = d/3 > 0）に存在します。",
-        formula: "E_1 = k \\frac{4q}{(d + x)^2}, \\quad E_2 = k \\frac{q}{(d - x)^2} \\quad \\Rightarrow \\quad x = \\frac{d}{3}"
+        explanation: "電場がゼロになるには、両電荷からの電場の向きが逆で大きさが等しくなる必要があります。両方とも正電荷のためゼロ点は2電荷の「間」に存在し、E = k・4q / r₁² = k・q / r₂² より距離比 r₁ : r₂ = 2 : 1 となります。したがって、+q に近い側（x = d/3）となります。",
+        formula: "E_1 = k \\frac{4q}{(d + x)^2} = k \\frac{q}{(d - x)^2} = E_2 \\quad \\Rightarrow \\quad x = \\frac{d}{3}"
       }
     ];
 
-    function setupQuiz(index) {
-      state.currentQuizIdx = index;
-      state.quizAnswered = false;
-      const quiz = quizProblems[index];
+    /* ==========================================================================
+       3. 2D Canvas コンポーネント (等電位線・力線・電荷・ドラッグ移動)
+       ========================================================================== */
+    function TwoDCanvas({ charges, setCharges, testCharges, setTestCharges, options, isQuizMode, isAnswered }) {
+      const canvasRef = useRef(null);
+      const isDraggingRef = useRef(false);
+      const dragIdxRef = useRef(null);
+      const dragOffsetRef = useRef({ x: 0, y: 0 });
 
-      // 左側の電荷を問題設定に更新
-      state.charges = quiz.charges;
-      state.testCharges = [];
+      // 描画ルーチン
+      const render = useCallback(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
 
-      document.getElementById('quizBadge').innerText = quiz.badge;
-      document.getElementById('quizQuestionText').innerText = quiz.question;
-      document.getElementById('quizFeedback').classList.remove('show');
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, w, h);
 
-      // 左上のガイド表示更新
-      const guideEl = document.querySelector('.canvas-overlay-guide');
-      if (guideEl) {
-        guideEl.innerText = '🎯 問題の電荷配置です。右の選択肢から正しい電位パターンを選んでください。';
-      }
-
-      const grid = document.getElementById('quizOptionsGrid');
-      grid.innerHTML = '';
-
-      if (quiz.type === 'concept') {
-        // テキスト選択肢
-        quiz.textOptions.forEach((optText, i) => {
-          const optCard = document.createElement('div');
-          optCard.className = 'quiz-option';
-          optCard.style.padding = '14px 12px';
-          optCard.innerHTML = `
-            <div style="font-weight:700; color:var(--accent-blue); margin-bottom:4px; font-size:0.85rem;">選択肢 ${['A', 'B', 'C', 'D'][i]}</div>
-            <div class="quiz-option-label" style="font-size:0.88rem; line-height:1.4;">${optText}</div>
-          `;
-          optCard.onclick = () => checkQuizAnswer(i, optCard);
-          grid.appendChild(optCard);
-        });
-      } else {
-        // キャンバスプレビュー付き4択
-        quiz.options.forEach((opt, i) => {
-          const optCard = document.createElement('div');
-          optCard.className = 'quiz-option';
-
-          const optCanvas = document.createElement('canvas');
-          optCanvas.className = 'quiz-option-canvas';
-          // 高解像度描画
-          const pw = 260;
-          const ph = 130;
-          optCanvas.width = pw;
-          optCanvas.height = ph;
-
-          const optLabel = document.createElement('div');
-          optLabel.className = 'quiz-option-label';
-          optLabel.innerHTML = `<span style="color:var(--accent-blue); font-weight:bold; font-size:0.9rem;">選択肢 ${['A', 'B', 'C', 'D'][i]}</span>`;
-
-          optCard.appendChild(optCanvas);
-          optCard.appendChild(optLabel);
-
-          // プレビュー描画
-          const pCtx = optCanvas.getContext('2d');
-          if (quiz.type === 'pattern') {
-            draw2DScene(opt.charges, pCtx, pw, ph);
-          } else if (quiz.type === 'graph') {
-            // リッチな断面グラフプレビュー描画
-            pCtx.fillStyle = '#020617';
-            pCtx.fillRect(0, 0, pw, ph);
-
-            // グリッド線
-            pCtx.strokeStyle = '#1e293b';
-            pCtx.lineWidth = 1;
-            for (let x = 20; x < pw; x += 30) {
-              pCtx.beginPath(); pCtx.moveTo(x, 0); pCtx.lineTo(x, ph); pCtx.stroke();
-            }
-            for (let y = 15; y < ph; y += 25) {
-              pCtx.beginPath(); pCtx.moveTo(0, y); pCtx.lineTo(pw, y); pCtx.stroke();
-            }
-
-            const zeroY = ph / 2;
-            const midX = pw / 2;
-
-            // x軸 (V=0)
-            pCtx.strokeStyle = '#64748b';
-            pCtx.lineWidth = 1.5;
-            pCtx.beginPath();
-            pCtx.moveTo(10, zeroY); pCtx.lineTo(pw - 10, zeroY);
-            pCtx.stroke();
-
-            // V軸 (x=0)
-            pCtx.beginPath();
-            pCtx.moveTo(midX, ph - 10); pCtx.lineTo(midX, 10);
-            pCtx.stroke();
-
-            // 軸ラベル
-            pCtx.fillStyle = '#94a3b8';
-            pCtx.font = 'bold 10px sans-serif';
-            pCtx.fillText('x', pw - 12, zeroY + 12);
-            pCtx.fillText('V', midX + 6, 12);
-            pCtx.fillText('O', midX - 10, zeroY + 12);
-
-            // グラフ曲線プロット
-            pCtx.beginPath();
-            pCtx.strokeStyle = '#38bdf8';
-            pCtx.lineWidth = 3;
-            pCtx.shadowColor = '#38bdf8';
-            pCtx.shadowBlur = 6;
-
-            for (let px = 0; px < pw; px++) {
-              const wx = ((px - midX) / midX) * 200;
-              const V = calculatePotential(wx, 0, opt.charges);
-              const py = zeroY - Math.tanh(V / 350) * (ph * 0.42);
-              if (px === 0) pCtx.moveTo(px, py);
-              else pCtx.lineTo(px, py);
-            }
-            pCtx.stroke();
-            pCtx.shadowBlur = 0; // リセット
-
-            // 電荷位置のマーカー
-            opt.charges.forEach(c => {
-              const cpx = midX + (c.x / 200) * midX;
-              pCtx.fillStyle = c.q > 0 ? '#ef4444' : '#3b82f6';
-              pCtx.beginPath();
-              pCtx.arc(cpx, zeroY, 5, 0, Math.PI * 2);
-              pCtx.fill();
-              pCtx.strokeStyle = '#ffffff';
-              pCtx.lineWidth = 1.5;
-              pCtx.stroke();
-            });
-          }
-
-          optCard.onclick = () => checkQuizAnswer(i, optCard);
-          grid.appendChild(optCard);
-        });
-      }
-
-      renderAll();
-    }
-
-    function checkQuizAnswer(selectedIdx, clickedEl) {
-      if (state.quizAnswered) return;
-      state.quizAnswered = true;
-      const quiz = quizProblems[state.currentQuizIdx];
-      const isCorrect = (selectedIdx === quiz.correctIdx);
-
-      clickedEl.classList.add(isCorrect ? 'correct' : 'wrong');
-
-      const fb = document.getElementById('quizFeedback');
-      const fbTitle = document.getElementById('quizFeedbackTitle');
-      const fbExp = document.getElementById('quizFeedbackExplanation');
-      const fbMath = document.getElementById('quizMathBox');
-
-      if (isCorrect) {
-        fbTitle.innerHTML = '<span class="feedback-correct">🎉 正解！すばらしい！</span>';
-      } else {
-        fbTitle.innerHTML = '<span class="feedback-wrong">惜しい！解説を確認しよう</span>';
-      }
-
-      fbExp.innerText = quiz.explanation;
-      fbMath.innerText = quiz.formula;
-      fb.classList.add('show');
-
-      // 左上のガイド表示更新
-      const guideEl = document.querySelector('.canvas-overlay-guide');
-      if (guideEl) {
-        guideEl.innerText = '💡 正解の等電位線・力線・断面グラフを表示しています。';
-      }
-
-      // 回答後は左側の画面に正解の等電位線・力線・x-Vグラフをフル表示し、3Dも更新
-      renderAll();
-    }
-
-    function nextQuiz() {
-      const nextIdx = (state.currentQuizIdx + 1) % quizProblems.length;
-      setupQuiz(nextIdx);
-    }
-
-    // モード切替
-    function switchMode(mode) {
-      state.mode = mode;
-      document.getElementById('tab-lab').classList.toggle('active', mode === 'lab');
-      document.getElementById('tab-quiz').classList.toggle('active', mode === 'quiz');
-
-      const labControls = document.getElementById('lab-controls');
-      const quizView = document.getElementById('quiz-view');
-      const threeBox = document.getElementById('three-view-box');
-
-      if (mode === 'lab') {
-        labControls.style.display = 'flex';
-        quizView.style.display = 'none';
-        threeBox.style.display = 'block';
-        const guideEl = document.querySelector('.canvas-overlay-guide');
-        if (guideEl) {
-          guideEl.innerText = '🖱️ 電荷ドラッグ移動 / クリックでテスト電荷投入';
+        // 背景グリッド
+        ctx.strokeStyle = '#1a2744';
+        ctx.lineWidth = 1;
+        const step = 35;
+        for (let x = (w / 2) % step; x < w; x += step) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
         }
-        applyPreset('dipole');
-      } else {
-        labControls.style.display = 'none';
-        quizView.style.display = 'flex';
-        setupQuiz(0);
-      }
+        for (let y = (h / 2) % step; y < h; y += step) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+        ctx.strokeStyle = '#2d3f66';
+        ctx.beginPath();
+        ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
+        ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+        ctx.stroke();
+
+        const showFieldAndPotential = !isQuizMode || isAnswered;
+
+        // 1. 等電位線 (カラーバンド)
+        if (showFieldAndPotential && options.contour && charges.length > 0) {
+          const imgData = ctx.createImageData(w, h);
+          const data = imgData.data;
+          const scale = Math.min(w, h) / 420;
+          const sampleStep = 2;
+
+          for (let py = 0; py < h; py += sampleStep) {
+            const wy = (py - h / 2) / scale;
+            for (let px = 0; px < w; px += sampleStep) {
+              const wx = (px - w / 2) / scale;
+              const V = calculatePotential(wx, wy, charges);
+
+              const levelSpacing = 32;
+              const mod = Math.abs(V) % levelSpacing;
+              const isContour = mod < 2.4;
+
+              const normV = Math.tanh(V / 300);
+              let r = 10, g = 18, b = 35;
+
+              if (normV > 0) {
+                r = Math.floor(25 + 230 * normV);
+                g = Math.floor(30 + 70 * normV);
+                b = Math.floor(40 + 30 * (1 - normV));
+              } else {
+                const absV = -normV;
+                r = Math.floor(25 + 30 * (1 - absV));
+                g = Math.floor(35 + 130 * absV);
+                b = Math.floor(60 + 215 * absV);
+              }
+
+              if (isContour) {
+                r = Math.min(255, r + 110);
+                g = Math.min(255, g + 110);
+                b = Math.min(255, b + 110);
+              }
+
+              for (let dy = 0; dy < sampleStep && py + dy < h; dy++) {
+                for (let dx = 0; dx < sampleStep && px + dx < w; dx++) {
+                  const idx = ((py + dy) * w + (px + dx)) * 4;
+                  data[idx] = r;
+                  data[idx + 1] = g;
+                  data[idx + 2] = b;
+                  data[idx + 3] = 180;
+                }
+              }
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        }
+
+        // 2. 電気力線
+        if (showFieldAndPotential && options.field && charges.length > 0) {
+          ctx.lineWidth = 1.8;
+          charges.forEach(charge => {
+            const isPos = charge.q > 0;
+            const numLines = Math.min(32, Math.abs(charge.q) * 16);
+            for (let i = 0; i < numLines; i++) {
+              const angle = (i / numLines) * Math.PI * 2;
+              let curX = charge.x + Math.cos(angle) * 14;
+              let curY = charge.y + Math.sin(angle) * 14;
+
+              ctx.beginPath();
+              let sPos = worldToScreen(curX, curY, w, h);
+              ctx.moveTo(sPos.x, sPos.y);
+              ctx.strokeStyle = isPos ? 'rgba(253, 224, 71, 0.85)' : 'rgba(56, 189, 248, 0.85)';
+
+              for (let step = 0; step < 130; step++) {
+                const E = calculateElectricField(curX, curY, charges);
+                const Emag = Math.hypot(E.x, E.y);
+                if (Emag < 0.05) break;
+
+                const dir = isPos ? 1 : -1;
+                curX += dir * (E.x / Emag) * 3.5;
+                curY += dir * (E.y / Emag) * 3.5;
+
+                sPos = worldToScreen(curX, curY, w, h);
+                ctx.lineTo(sPos.x, sPos.y);
+
+                let reached = false;
+                for (const other of charges) {
+                  if (Math.hypot(curX - other.x, curY - other.y) < 12) {
+                    reached = true; break;
+                  }
+                }
+                if (reached || Math.abs(curX) > 230 || Math.abs(curY) > 230) break;
+              }
+              ctx.stroke();
+            }
+          });
+        }
+
+        // 3. テスト電荷 & 軌跡
+        if (showFieldAndPotential && testCharges.length > 0) {
+          testCharges.forEach(tc => {
+            if (tc.trail.length > 1) {
+              ctx.beginPath();
+              const p0 = worldToScreen(tc.trail[0].x, tc.trail[0].y, w, h);
+              ctx.moveTo(p0.x, p0.y);
+              for (let i = 1; i < tc.trail.length; i++) {
+                const p = worldToScreen(tc.trail[i].x, tc.trail[i].y, w, h);
+                ctx.lineTo(p.x, p.y);
+              }
+              ctx.strokeStyle = tc.q > 0 ? 'rgba(248, 113, 113, 0.7)' : 'rgba(96, 165, 250, 0.7)';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([3, 3]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            const s = worldToScreen(tc.x, tc.y, w, h);
+            ctx.fillStyle = tc.q > 0 ? '#ef4444' : '#3b82f6';
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          });
+        }
+
+        // 4. 点電荷の描画 (問題提示・通常操作ともに常に明瞭表示)
+        charges.forEach(c => {
+          const sPos = worldToScreen(c.x, c.y, w, h);
+          const isPos = c.q > 0;
+          ctx.shadowColor = isPos ? '#ef4444' : '#3b82f6';
+          ctx.shadowBlur = 14;
+
+          ctx.fillStyle = isPos ? '#dc2626' : '#2563eb';
+          ctx.beginPath();
+          ctx.arc(sPos.x, sPos.y, 14, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${isPos ? '+' : ''}${c.q}q`, sPos.x, sPos.y);
+        });
+
+        // 5. y=0 断面線のガイド
+        const p1 = worldToScreen(-220, 0, w, h);
+        const p2 = worldToScreen(220, 0, w, h);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.8)';
+        ctx.font = '10px sans-serif';
+        ctx.fillText('y = 0 断面線', 45, p1.y - 4);
+      }, [charges, testCharges, options, isQuizMode, isAnswered]);
+
+      // リサイズハンドラ
+      useEffect(() => {
+        const handleResize = () => {
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          const rect = canvas.parentElement.getBoundingClientRect();
+          canvas.width = rect.width;
+          canvas.height = rect.height;
+          render();
+        };
+        handleResize();
+        window.addEventListener('resize', handleResize);
+        return () => window.removeEventListener('resize', handleResize);
+      }, [render]);
+
+      useEffect(() => {
+        render();
+      }, [render]);
+
+      // マウスドラッグ操作
+      const handleMouseDown = (e) => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const wPos = screenToWorld(mx, my, canvas.width, canvas.height);
+
+        let hitIdx = null;
+        for (let i = 0; i < charges.length; i++) {
+          if (Math.hypot(wPos.x - charges[i].x, wPos.y - charges[i].y) < 22) {
+            hitIdx = i; break;
+          }
+        }
+
+        if (hitIdx !== null) {
+          isDraggingRef.current = true;
+          dragIdxRef.current = hitIdx;
+          dragOffsetRef.current = {
+            x: charges[hitIdx].x - wPos.x,
+            y: charges[hitIdx].y - wPos.y
+          };
+        } else if (!isQuizMode) {
+          // テスト電荷投入
+          setTestCharges(prev => [...prev, { x: wPos.x, y: wPos.y, vx: 0, vy: 0, q: 1, trail: [], life: 0 }]);
+        }
+      };
+
+      const handleMouseMove = (e) => {
+        if (!isDraggingRef.current || dragIdxRef.current === null) return;
+        const canvas = canvasRef.current;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const wPos = screenToWorld(mx, my, canvas.width, canvas.height);
+
+        const newX = Math.max(-180, Math.min(180, wPos.x + dragOffsetRef.current.x));
+        const newY = Math.max(-180, Math.min(180, wPos.y + dragOffsetRef.current.y));
+
+        setCharges(prev => {
+          const copy = [...prev];
+          copy[dragIdxRef.current] = { ...copy[dragIdxRef.current], x: newX, y: newY };
+          return copy;
+        });
+      };
+
+      const handleMouseUp = () => {
+        isDraggingRef.current = false;
+        dragIdxRef.current = null;
+      };
+
+      return (
+        <div className="relative w-full h-full bg-slate-950 rounded-lg overflow-hidden border border-brand-border">
+          <canvas
+            ref={canvasRef}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            className="w-full h-full cursor-crosshair block"
+          />
+          <div className="absolute top-2 left-2 px-2.5 py-1 bg-slate-900/80 border border-slate-700/60 rounded text-xs text-slate-300 pointer-events-none backdrop-blur-sm">
+            {isQuizMode
+              ? (isAnswered ? '💡 正解の等電位線・力線・断面グラフを表示中' : '🎯 問題の電荷配置です。右の選択肢からパターンを選んでください。')
+              : '🖱️ 電荷ドラッグ移動 / クリックでテスト電荷 (+q) 投入'}
+          </div>
+        </div>
+      );
     }
 
     /* ==========================================================================
-       6. アニメーション & メインレンダーループ
+       4. 断面 x-V グラフ コンポーネント
        ========================================================================== */
-    function renderAll() {
-      draw2DScene();
-      drawPotentialGraph();
-      updatePotential3DMesh();
+    function PotentialGraph({ charges, isQuizMode, isAnswered }) {
+      const canvasRef = useRef(null);
+
+      useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width;
+        canvas.height = rect.height - 24;
+
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, w, h);
+
+        const zeroY = h / 2;
+        const midX = w / 2;
+
+        // グリッド & 軸
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, zeroY); ctx.lineTo(w, zeroY);
+        ctx.moveTo(midX, 0); ctx.lineTo(midX, h);
+        ctx.stroke();
+
+        // 電荷マーカー
+        charges.forEach(c => {
+          const px = midX + (c.x / 200) * midX;
+          ctx.fillStyle = c.q > 0 ? '#ef4444' : '#3b82f6';
+          ctx.beginPath();
+          ctx.arc(px, zeroY, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        });
+
+        // クイズ出題中は波形をマスク
+        if (isQuizMode && !isAnswered) {
+          ctx.fillStyle = '#64748b';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('❓ 回答後に y=0 軸上の電位グラフ V(x) が表示されます', midX, zeroY - 18);
+          return;
+        }
+
+        // グラフ曲線プロット
+        ctx.beginPath();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
+        for (let px = 0; px < w; px++) {
+          const wx = ((px - midX) / midX) * 200;
+          const V = calculatePotential(wx, 0, charges);
+          const py = zeroY - Math.tanh(V / 350) * (h * 0.42);
+          if (px === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }, [charges, isQuizMode, isAnswered]);
+
+      return (
+        <div className="h-32 bg-slate-950 border border-brand-border rounded-lg flex flex-col overflow-hidden shrink-0">
+          <div className="bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-slate-400 flex justify-between border-b border-brand-border">
+            <span>📈 y=0 軸上の断面電位グラフ V(x)</span>
+            <span className="text-slate-500">横軸: 位置 x / 縦軸: 電位 V</span>
+          </div>
+          <div className="flex-1 w-full relative">
+            <canvas ref={canvasRef} className="w-full h-full block" />
+          </div>
+        </div>
+      );
     }
 
-    function animate() {
-      requestAnimationFrame(animate);
+    /* ==========================================================================
+       5. 3D Three.js 電位マップ コンポーネント
+       ========================================================================== */
+    function ThreeDView({ charges }) {
+      const mountRef = useRef(null);
+      const sceneRef = useRef(null);
+      const rendererRef = useRef(null);
+      const meshRef = useRef(null);
+      const markersRef = useRef([]);
 
-      // テスト電荷の運動ステップ更新
-      if (state.testCharges.length > 0) {
-        state.testCharges = state.testCharges.filter(tc => tc.update(state.charges));
-        draw2DScene();
-      }
+      const WORLD_SIZE = 240;
+      const GRID_SIZE = 75;
 
-      // Three.js OrbitControls & レンダリング
-      if (controls3d && renderer3d && scene3d && camera3d) {
-        controls3d.update();
-        renderer3d.render(scene3d, camera3d);
-      }
+      useEffect(() => {
+        const container = mountRef.current;
+        if (!container) return;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020617);
+        sceneRef.current = scene;
+
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 1, 2000);
+        camera.position.set(0, -310, 230);
+        camera.up.set(0, 0, 1);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+        rendererRef.current = renderer;
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+
+        // 照明
+        scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(120, -120, 220);
+        scene.add(dirLight);
+
+        // グリッド
+        const grid = new THREE.GridHelper(WORLD_SIZE * 2, 20, 0x334155, 0x1e293b);
+        grid.rotation.x = Math.PI / 2;
+        scene.add(grid);
+
+        // 電位メッシュ
+        const geom = new THREE.PlaneGeometry(WORLD_SIZE * 2, WORLD_SIZE * 2, GRID_SIZE, GRID_SIZE);
+        geom.setAttribute('color', new THREE.BufferAttribute(new Float32Array((GRID_SIZE + 1) * (GRID_SIZE + 1) * 3), 3));
+
+        const mat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.35,
+          metalness: 0.1,
+          side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(geom, mat);
+        scene.add(mesh);
+        meshRef.current = mesh;
+
+        // ワイヤーフレーム
+        const wire = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.07 }));
+        mesh.add(wire);
+
+        let reqId;
+        const animate = () => {
+          reqId = requestAnimationFrame(animate);
+          controls.update();
+          renderer.render(scene, camera);
+        };
+        animate();
+
+        const handleResize = () => {
+          if (!container || !renderer) return;
+          camera.aspect = container.clientWidth / container.clientHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(container.clientWidth, container.clientHeight);
+        };
+        window.addEventListener('resize', handleResize);
+
+        return () => {
+          cancelAnimationFrame(reqId);
+          window.removeEventListener('resize', handleResize);
+          if (container && renderer.domElement) {
+            container.removeChild(renderer.domElement);
+          }
+        };
+      }, []);
+
+      // メッシュの電位高さ・カラー更新
+      useEffect(() => {
+        const mesh = meshRef.current;
+        const scene = sceneRef.current;
+        if (!mesh || !scene) return;
+
+        const geom = mesh.geometry;
+        const posAttr = geom.attributes.position;
+        const colAttr = geom.attributes.color;
+        const vPos = posAttr.array;
+        const vCol = colAttr.array;
+
+        for (let i = 0; i < posAttr.count; i++) {
+          const x = vPos[i * 3];
+          const y = vPos[i * 3 + 1];
+          const V = calculatePotential(x * (200 / WORLD_SIZE), y * (200 / WORLD_SIZE), charges);
+
+          const zHeight = Math.tanh(V / 300) * 85;
+          vPos[i * 3 + 2] = zHeight;
+
+          const normV = Math.tanh(V / 300);
+          if (normV > 0) {
+            vCol[i * 3] = 0.3 + 0.7 * normV;
+            vCol[i * 3 + 1] = 0.2 + 0.6 * (1 - normV) * normV * 2;
+            vCol[i * 3 + 2] = 0.1;
+          } else {
+            const absV = -normV;
+            vCol[i * 3] = 0.05;
+            vCol[i * 3 + 1] = 0.3 + 0.6 * absV;
+            vCol[i * 3 + 2] = 0.4 + 0.6 * absV;
+          }
+        }
+        posAttr.needsUpdate = true;
+        colAttr.needsUpdate = true;
+        geom.computeVertexNormals();
+
+        // 3D 電荷マーカー
+        markersRef.current.forEach(m => scene.remove(m));
+        markersRef.current = [];
+
+        const sphereGeom = new THREE.SphereGeometry(6, 16, 16);
+        charges.forEach(c => {
+          const mat = new THREE.MeshStandardMaterial({
+            color: c.q > 0 ? 0xef4444 : 0x3b82f6,
+            emissive: c.q > 0 ? 0x991b1b : 0x1e3a8a,
+            roughness: 0.2
+          });
+          const m = new THREE.Mesh(sphereGeom, mat);
+          const x3d = c.x * (WORLD_SIZE / 200);
+          const y3d = c.y * (WORLD_SIZE / 200);
+          const V = calculatePotential(c.x, c.y, charges);
+          const z3d = Math.tanh(V / 300) * 85 + (c.q > 0 ? 5 : -5);
+          m.position.set(x3d, y3d, z3d);
+          scene.add(m);
+          markersRef.current.push(m);
+        });
+      }, [charges]);
+
+      return (
+        <div className="relative w-full h-full bg-slate-950 rounded-lg overflow-hidden border border-brand-border">
+          <div ref={mountRef} className="w-full h-full" />
+          <div className="absolute bottom-2 right-2 bg-slate-900/85 border border-brand-border rounded p-2 text-[11px] pointer-events-none backdrop-blur-sm">
+            <div className="font-semibold text-slate-300 mb-1">電位 V の高さ (3Dマップ)</div>
+            <div className="h-2 w-28 rounded bg-gradient-to-r from-blue-500 via-emerald-400 via-amber-400 to-red-500 mb-0.5"></div>
+            <div className="flex justify-between text-[9px] text-slate-400">
+              <span>負 (谷)</span>
+              <span>0</span>
+              <span>正 (山)</span>
+            </div>
+          </div>
+        </div>
+      );
     }
 
-    // 初期化実行
-    window.addEventListener('DOMContentLoaded', () => {
-      resizeCanvas();
-      initThree();
-      applyPreset('dipole');
-      animate();
-    });
+    /* ==========================================================================
+       6. クイズ選択肢プレビュー用 正方形 1:1 レンダラー
+       ========================================================================== */
+    function QuizChoiceThumbnail({ option, type }) {
+      const canvasRef = useRef(null);
+
+      useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const size = 180;
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, size, size);
+
+        // グリッド
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1;
+        const step = 20;
+        for (let x = (size / 2) % step; x < size; x += step) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, size); ctx.stroke();
+        }
+        for (let y = (size / 2) % step; y < size; y += step) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke();
+        }
+
+        if (type === 'pattern') {
+          // 等電位線パターン描画 (1:1 正方形)
+          if (option.charges.length > 0) {
+            const imgData = ctx.createImageData(size, size);
+            const data = imgData.data;
+            const scale = size / 380;
+            const sampleStep = 2;
+
+            for (let py = 0; py < size; py += sampleStep) {
+              const wy = (py - size / 2) / scale;
+              for (let px = 0; px < size; px += sampleStep) {
+                const wx = (px - size / 2) / scale;
+                const V = calculatePotential(wx, wy, option.charges);
+
+                const levelSpacing = 30;
+                const mod = Math.abs(V) % levelSpacing;
+                const isContour = mod < 2.5;
+
+                const normV = Math.tanh(V / 300);
+                let r = 10, g = 18, b = 35;
+                if (normV > 0) {
+                  r = Math.floor(25 + 230 * normV);
+                  g = Math.floor(30 + 70 * normV);
+                  b = Math.floor(40 + 30 * (1 - normV));
+                } else {
+                  const absV = -normV;
+                  r = Math.floor(25 + 30 * (1 - absV));
+                  g = Math.floor(35 + 130 * absV);
+                  b = Math.floor(60 + 215 * absV);
+                }
+
+                if (isContour) {
+                  r = Math.min(255, r + 120);
+                  g = Math.min(255, g + 120);
+                  b = Math.min(255, b + 120);
+                }
+
+                for (let dy = 0; dy < sampleStep && py + dy < size; dy++) {
+                  for (let dx = 0; dx < sampleStep && px + dx < size; dx++) {
+                    const idx = ((py + dy) * size + (px + dx)) * 4;
+                    data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 200;
+                  }
+                }
+              }
+            }
+            ctx.putImageData(imgData, 0, 0);
+
+            // 重要：電荷の位置には符号(+/-)を書かず、中立なグレー/白の丸（⚫）のみを表示（推論を促す）
+            option.charges.forEach(c => {
+              const sp = worldToScreen(c.x, c.y, size, size);
+              ctx.fillStyle = '#e2e8f0';
+              ctx.beginPath();
+              ctx.arc(sp.x, sp.y, 5.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            });
+          }
+        } else if (type === 'graph') {
+          // 断面グラフ描画 (1:1 正方形)
+          const zeroY = size / 2;
+          const midX = size / 2;
+
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(10, zeroY); ctx.lineTo(size - 10, zeroY);
+          ctx.moveTo(midX, size - 10); ctx.lineTo(midX, 10);
+          ctx.stroke();
+
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.fillText('x', size - 12, zeroY + 12);
+          ctx.fillText('V', midX + 6, 12);
+          ctx.fillText('O', midX - 10, zeroY + 12);
+
+          // 曲線
+          ctx.beginPath();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          for (let px = 0; px < size; px++) {
+            const wx = ((px - midX) / midX) * 200;
+            const V = calculatePotential(wx, 0, option.charges);
+            const py = zeroY - Math.tanh(V / 350) * (size * 0.4);
+            if (px === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          // 電荷位置の無地マーカー
+          option.charges.forEach(c => {
+            const cpx = midX + (c.x / 200) * midX;
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.arc(cpx, zeroY, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          });
+        }
+      }, [option, type]);
+
+      return (
+        <canvas ref={canvasRef} className="w-full aspect-square rounded-md bg-slate-950 border border-slate-700/60 block shadow-inner" />
+      );
+    }
+
+    /* ==========================================================================
+       7. メイン App コンポーネント
+       ========================================================================== */
+    function App() {
+      const [mode, setMode] = useState('lab'); // 'lab' | 'quiz'
+      const [charges, setCharges] = useState([
+        { x: -75, y: 0, q: 1 },
+        { x: 75, y: 0, q: -1 }
+      ]);
+      const [testCharges, setTestCharges] = useState([]);
+      const [options, setOptions] = useState({ contour: true, field: true });
+
+      // クイズ状態
+      const [quizIdx, setQuizIdx] = useState(0);
+      const [selectedChoice, setSelectedChoice] = useState(null);
+      const [isAnswered, setIsAnswered] = useState(false);
+
+      const currentQuiz = QUIZ_PROBLEMS[quizIdx];
+
+      // テスト電荷のアニメーションループ
+      useEffect(() => {
+        if (testCharges.length === 0) return;
+        const interval = setInterval(() => {
+          setTestCharges(prev => {
+            return prev.map(tc => {
+              const E = calculateElectricField(tc.x, tc.y, charges);
+              const ax = (tc.q * E.x);
+              const ay = (tc.q * E.y);
+              const damping = 0.985;
+              let nvx = (tc.vx + ax * 0.4) * damping;
+              let nvy = (tc.vy + ay * 0.4) * damping;
+              const spd = Math.hypot(nvx, nvy);
+              if (spd > 16) {
+                nvx = (nvx / spd) * 16;
+                nvy = (nvy / spd) * 16;
+              }
+              const nx = tc.x + nvx * 0.4;
+              const ny = tc.y + nvy * 0.4;
+
+              const nTrail = [...tc.trail, { x: nx, y: ny }].slice(-40);
+              return { ...tc, x: nx, y: ny, vx: nvx, vy: nvy, trail: nTrail, life: tc.life + 1 };
+            }).filter(tc => {
+              for (const c of charges) {
+                if (Math.hypot(tc.x - c.x, tc.y - c.y) < 10) return false;
+              }
+              return Math.abs(tc.x) < 250 && Math.abs(tc.y) < 250 && tc.life < 500;
+            });
+          });
+        }, 30);
+        return () => clearInterval(interval);
+      }, [testCharges.length, charges]);
+
+      // プリセット適用
+      const applyPreset = (type) => {
+        setTestCharges([]);
+        if (type === 'dipole') {
+          setCharges([{ x: -75, y: 0, q: 1 }, { x: 75, y: 0, q: -1 }]);
+        } else if (type === 'same2') {
+          setCharges([{ x: -75, y: 0, q: 1 }, { x: 75, y: 0, q: 1 }]);
+        } else if (type === 'triple') {
+          setCharges([{ x: -100, y: 0, q: 1 }, { x: 0, y: 0, q: -1 }, { x: 100, y: 0, q: 1 }]);
+        } else if (type === 'quad') {
+          setCharges([
+            { x: -60, y: -60, q: 1 }, { x: 60, y: -60, q: -1 },
+            { x: 60, y: 60, q: 1 }, { x: -60, y: 60, q: -1 }
+          ]);
+        }
+      };
+
+      // クイズモード切替時の処理
+      const handleSwitchMode = (newMode) => {
+        setMode(newMode);
+        if (newMode === 'quiz') {
+          setQuizIdx(0);
+          setSelectedChoice(null);
+          setIsAnswered(false);
+          setCharges(QUIZ_PROBLEMS[0].charges);
+          setTestCharges([]);
+        } else {
+          applyPreset('dipole');
+        }
+      };
+
+      // クイズ回答処理
+      const handleAnswerQuiz = (choiceIdx) => {
+        if (isAnswered) return;
+        setSelectedChoice(choiceIdx);
+        setIsAnswered(true);
+      };
+
+      // 次の問題へ
+      const handleNextQuiz = () => {
+        const nextIdx = (quizIdx + 1) % QUIZ_PROBLEMS.length;
+        setQuizIdx(nextIdx);
+        setSelectedChoice(null);
+        setIsAnswered(false);
+        setCharges(QUIZ_PROBLEMS[nextIdx].charges);
+        setTestCharges([]);
+      };
+
+      return (
+        <div className="flex flex-col h-full bg-brand-dark text-slate-100">
+          {/* ヘッダー */}
+          <header className="h-12 bg-slate-950 border-b border-brand-border px-4 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="text-base font-bold bg-gradient-to-r from-red-400 via-sky-400 to-blue-400 bg-clip-text text-transparent">
+                ⚡ Potential & Field 3D
+              </span>
+              <span className="text-xs text-slate-400 hidden sm:inline">高校物理 電位・電場 Reactラボ</span>
+            </div>
+
+            <div className="flex bg-brand-card p-1 rounded-lg border border-brand-border">
+              <button
+                onClick={() => handleSwitchMode('lab')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition ${mode === 'lab' ? 'bg-brand-blue text-slate-950 font-bold' : 'text-slate-400 hover:text-white'}`}
+              >
+                🧪 自由実験モード
+              </button>
+              <button
+                onClick={() => handleSwitchMode('quiz')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition ${mode === 'quiz' ? 'bg-brand-blue text-slate-950 font-bold' : 'text-slate-400 hover:text-white'}`}
+              >
+                🎯 クイズモード
+              </button>
+            </div>
+          </header>
+
+          {/* メイングリッド */}
+          <main className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 p-3 min-h-0 overflow-hidden">
+            {/* 左ペイン: 2Dキャンバス & 断面グラフ & 操作ツールバー */}
+            <div className="flex flex-col gap-2.5 h-full min-h-0">
+              <div className="flex-1 min-h-0">
+                <TwoDCanvas
+                  charges={charges}
+                  setCharges={setCharges}
+                  testCharges={testCharges}
+                  setTestCharges={setTestCharges}
+                  options={options}
+                  isQuizMode={mode === 'quiz'}
+                  isAnswered={isAnswered}
+                />
+              </div>
+
+              {/* 断面グラフ */}
+              <PotentialGraph
+                charges={charges}
+                isQuizMode={mode === 'quiz'}
+                isAnswered={isAnswered}
+              />
+
+              {/* 実験モード時ツールバー */}
+              {mode === 'lab' && (
+                <div className="bg-brand-card border border-brand-border rounded-lg p-2.5 flex flex-col gap-2 text-xs shrink-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-slate-400">プリセット:</span>
+                    <button onClick={() => applyPreset('dipole')} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600">⚡ 異種2電荷 (+ -)</button>
+                    <button onClick={() => applyPreset('same2')} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600">⚡⚡ 同種2電荷 (+ +)</button>
+                    <button onClick={() => applyPreset('triple')} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600">⚡ 3電荷 (+ - +)</button>
+                    <button onClick={() => applyPreset('quad')} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600">🔲 4電荷四重極</button>
+                  </div>
+
+                  <div className="flex items-center justify-between flex-wrap gap-2 border-t border-brand-border pt-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-400">表示:</span>
+                      <button
+                        onClick={() => setOptions(p => ({ ...p, contour: !p.contour }))}
+                        className={`px-2 py-1 rounded border text-xs font-semibold ${options.contour ? 'bg-brand-blue text-slate-950 border-brand-blue' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
+                      >
+                        等電位線
+                      </button>
+                      <button
+                        onClick={() => setOptions(p => ({ ...p, field: !p.field }))}
+                        className={`px-2 py-1 rounded border text-xs font-semibold ${options.field ? 'bg-brand-blue text-slate-950 border-brand-blue' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
+                      >
+                        電気力線
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-400">テスト電荷:</span>
+                      <button
+                        onClick={() => setTestCharges(p => [...p, { x: (Math.random() - 0.5) * 160, y: (Math.random() - 0.5) * 160, vx: 0, vy: 0, q: 1, trail: [], life: 0 }])}
+                        className="px-2 py-1 bg-red-950 text-red-300 border border-red-700 hover:bg-red-900 rounded font-semibold"
+                      >
+                        +q 投入
+                      </button>
+                      <button
+                        onClick={() => setTestCharges(p => [...p, { x: (Math.random() - 0.5) * 160, y: (Math.random() - 0.5) * 160, vx: 0, vy: 0, q: -1, trail: [], life: 0 }])}
+                        className="px-2 py-1 bg-blue-950 text-blue-300 border border-blue-700 hover:bg-blue-900 rounded font-semibold"
+                      >
+                        -q 投入
+                      </button>
+                      <button onClick={() => setTestCharges([])} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded border border-slate-600 text-slate-300">
+                        消去
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 右ペイン: 3D電位マップ (実験時) / クイズ回答パネル (クイズ時) */}
+            <div className="flex flex-col h-full min-h-0">
+              {mode === 'lab' ? (
+                <ThreeDView charges={charges} />
+              ) : (
+                <div className="flex flex-col h-full min-h-0 gap-3 overflow-y-auto pr-1">
+                  {/* 問題文カード */}
+                  <div className="bg-brand-card border border-brand-border rounded-lg p-3.5 shrink-0 shadow-lg">
+                    <div className="inline-block px-2.5 py-0.5 bg-blue-600 text-white font-bold text-[11px] rounded mb-2">
+                      {currentQuiz.badge}
+                    </div>
+                    <div className="font-bold text-sm leading-relaxed text-slate-100 mb-1">
+                      {currentQuiz.question}
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      {currentQuiz.subtext}
+                    </div>
+                  </div>
+
+                  {/* 選択肢グリッド */}
+                  {currentQuiz.type === 'concept' ? (
+                    // 概念テキスト4択
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {currentQuiz.textOptions.map((optText, idx) => {
+                        const isSelected = selectedChoice === idx;
+                        const isCorrect = idx === currentQuiz.correctIdx;
+                        let btnStyle = "bg-slate-900/90 border-slate-700 hover:border-brand-blue hover:bg-slate-800/80";
+                        if (isAnswered) {
+                          if (isCorrect) btnStyle = "bg-emerald-950/80 border-emerald-500 text-emerald-200 shadow-lg shadow-emerald-950/50";
+                          else if (isSelected) btnStyle = "bg-red-950/80 border-red-500 text-red-200";
+                        }
+                        return (
+                          <button
+                            key={idx}
+                            onClick={() => handleAnswerQuiz(idx)}
+                            className={`p-3.5 border-2 rounded-lg text-left transition flex flex-col justify-between ${btnStyle}`}
+                          >
+                            <span className="text-xs font-bold text-brand-blue mb-1">選択肢 {['A', 'B', 'C', 'D'][idx]}</span>
+                            <span className="text-xs leading-relaxed">{optText}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    // 正方形 1:1 画像プレビュー付き 4択
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {currentQuiz.options.map((opt, idx) => {
+                        const isSelected = selectedChoice === idx;
+                        const isCorrect = idx === currentQuiz.correctIdx;
+                        let cardStyle = "bg-slate-900/90 border-slate-700/80 hover:border-brand-blue hover:bg-slate-800/80";
+                        if (isAnswered) {
+                          if (isCorrect) cardStyle = "bg-emerald-950/60 border-emerald-500 ring-2 ring-emerald-500/50";
+                          else if (isSelected) cardStyle = "bg-red-950/60 border-red-500 ring-2 ring-red-500/50";
+                        }
+                        return (
+                          <div
+                            key={opt.id}
+                            onClick={() => handleAnswerQuiz(idx)}
+                            className={`p-2 border-2 rounded-lg cursor-pointer transition flex flex-col items-center gap-1.5 shadow-md ${cardStyle}`}
+                          >
+                            <QuizChoiceThumbnail option={opt} type={currentQuiz.type} />
+                            <div className="font-bold text-xs text-slate-200">
+                              選択肢 <span className="text-brand-blue">{['A', 'B', 'C', 'D'][idx]}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* 回答・解説 & 3D電位マップ連動パネル */}
+                  {isAnswered && (
+                    <div className="bg-brand-card border border-brand-border rounded-lg p-3.5 flex flex-col gap-2.5 animate-fadeIn">
+                      <div className="flex items-center justify-between">
+                        <div className="font-bold text-sm flex items-center gap-2">
+                          {selectedChoice === currentQuiz.correctIdx ? (
+                            <span className="text-emerald-400">🎉 正解！よく見極められました！</span>
+                          ) : (
+                            <span className="text-red-400">惜しい！解説と立体モデルを確認しましょう</span>
+                          )}
+                        </div>
+                        <button
+                          onClick={handleNextQuiz}
+                          className="px-3 py-1 bg-brand-blue hover:bg-sky-400 text-slate-950 font-bold text-xs rounded transition"
+                        >
+                          次の問題へ ▶
+                        </button>
+                      </div>
+
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {currentQuiz.explanation}
+                      </p>
+
+                      <div className="bg-slate-950/80 p-2 rounded border border-brand-border text-xs font-mono text-brand-blue">
+                        公式: {currentQuiz.formula}
+                      </div>
+
+                      {/* 答え合わせ用 3D電位マップのプレビュー */}
+                      <div className="h-44 w-full rounded-lg overflow-hidden border border-brand-border mt-1">
+                        <ThreeDView charges={currentQuiz.charges} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    // ルートマウント
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
   </script>
 </body>
 </html>
